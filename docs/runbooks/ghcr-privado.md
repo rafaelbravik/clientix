@@ -14,6 +14,13 @@ e adicione a conta GitHub que será usada no VPS com a função **Read**.
   `clientix-voice-agent`.
 - O instalador de distribuição comercial também usa `clientix-migrator` e
   `clientix-ingress`; conceda leitura nesses dois pacotes também para esse caminho.
+- A VPS do Vendor usa `clientix-vendor`, `clientix-vendor-migrator` e
+  `clientix-ingress`; conceda leitura nesses três pacotes para a conta de implantação.
+
+Quando os dois pacotes Vendor forem publicados pela primeira vez, abra as configurações
+de cada pacote e em **Manage Actions access** conceda **Read** ao repositório
+`rafaelbravik/clientix`. Isso permite que os workflows validem a publicação sem tornar
+os pacotes públicos; mantenha **Inherit access from source repository** desligado.
 
 Mantenha os pacotes privados e deixe **Inherit access from source repository** desligado.
 Como o repositório de código é público, herdar acesso do repositório pode expor os pacotes

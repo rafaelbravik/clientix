@@ -326,7 +326,13 @@ describe("o kit aponta para o que o CI realmente publica", () => {
     expect(naMatriz.length, "a matriz de publish-image.yml veio vazia — o leitor cegou").toBeGreaterThanOrEqual(4);
     const imagensDoKit = reposDoKit();
     expect(naMatriz).toEqual(expect.arrayContaining(imagensDoKit));
-    expect([...naMatriz].sort()).toEqual([...imagensDoKit, "clientix-migrator", "clientix-ingress"].sort());
+    expect([...naMatriz].sort()).toEqual([
+      ...imagensDoKit,
+      "clientix-migrator",
+      "clientix-vendor",
+      "clientix-vendor-migrator",
+      "clientix-ingress",
+    ].sort());
   });
 });
 

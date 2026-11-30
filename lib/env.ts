@@ -100,6 +100,8 @@ const schema = z
   .object({
     // Node
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    /** Runtime role separates the standalone Vendor from Customer Cloud/self-host. */
+    CLIENTIX_RUNTIME_ROLE: z.enum(["customer", "vendor"]).default("customer"),
     CLIENTIX_INGRESS_MODE: z.enum(["production", "local"]).optional(),
     DOMAIN: z.string().optional().default(""),
     CLIENTIX_ALLOW_INSECURE_HTTP: z.enum(["true", "false"]).optional().default("false"),
@@ -240,9 +242,9 @@ const schema = z
     SUPABASE_DB_ADMIN_URL: z.string().optional().default(""),
 
     // WAHA
-    WAHA_API_BASE_URL: required("WAHA_API_BASE_URL"),
-    WAHA_API_KEY: required("WAHA_API_KEY"),
-    WAHA_WEBHOOK_BASE_URL: required("WAHA_WEBHOOK_BASE_URL"),
+    WAHA_API_BASE_URL: z.string().optional().default(""),
+    WAHA_API_KEY: z.string().optional().default(""),
+    WAHA_WEBHOOK_BASE_URL: z.string().optional().default(""),
     // Segredo com que o WAHA assina os webhooks. O compose já o entrega ao
     // contêiner do WAHA; o app precisa dele para CONFERIR a assinatura — e não o
     // declarava aqui, então nunca teve como verificar nada.
@@ -668,6 +670,18 @@ const schema = z
     VAPID_PRIVATE_KEY: z.string().optional().default(""),
   })
   .superRefine((values, ctx) => {
+    if (values.NODE_ENV === "production" && values.CLIENTIX_RUNTIME_ROLE === "customer") {
+      for (const key of ["WAHA_API_BASE_URL", "WAHA_API_KEY", "WAHA_WEBHOOK_BASE_URL"] as const) {
+        if (!values[key].trim()) {
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: `${key} é obrigatória em produção para o runtime Customer`,
+          });
+        }
+      }
+    }
+
     if (values.NODE_ENV === "production" && values.CLIENTIX_LICENSE_ENFORCEMENT !== "enforce") {
       ctx.addIssue({
         code: "custom",

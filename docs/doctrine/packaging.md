@@ -413,7 +413,7 @@ também pode ser clonado e construído.
 [ ] 5. `git tag vX.Y.Z && git push origin vX.Y.Z` — a partir de um commit da `main`
 [ ] 6. O run de publicação ficou verde:
        gh run list --workflow=publish-image.yml --limit 3
-[ ] 7. As SEIS imagens privadas existem nesta versão (credencial Read ativa):
+[ ] 7. As SEIS imagens Customer privadas existem nesta versão (credencial Read ativa):
        for i in clientix-app clientix-worker clientix-scheduler clientix-voice-agent clientix-migrator clientix-ingress; do
          echo "$i: $(ghcr_status "$i" X.Y.Z)"; done   → 200 nas seis
        403 em alguma? Corrija o acesso Read do cliente ao pacote; não altere a visibilidade

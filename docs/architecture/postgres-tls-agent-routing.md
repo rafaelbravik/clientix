@@ -14,6 +14,8 @@ Loopback e `supabase-db` podem usar plaintext porque a arquitetura os mantém lo
 
 O sistema de CA do Node/libpq é usado por padrão. Para autoridade privada, `POSTGRES_SSL_ROOT_CERT` recebe o PEM público codificado em base64 no ambiente de runtime. O valor não entra em imagens nem é registrado em logs. O helper do banco externo recusa `ssl_mode=disable` para hosts remotos; `prefer` e `require` remotos passam a validar o certificado, em vez de aceitar TLS sem autenticação do servidor.
 
+No deploy de produção do Vendor, `CONTROL_PLANE_DATABASE_URL` aponta para a role `clientix_control_plane` no Supabase exclusivo do Vendor. Use conexão direta ou Session pooler com TLS; não use Transaction pooler, porque o agendador mantém um advisory lock de sessão durante cada ciclo. A conexão administrativa fica restrita aos migrators one-shot.
+
 ## Estados e seleção de agentes
 
 Estados efetivos conforme o schema e as rotas atuais:

@@ -74,7 +74,7 @@ RUN PDFJS_DIR=$(basename node_modules/.pnpm/pdfjs-dist@*) && \
 
 # ---- build-vendor: mantém a aplicação integrada de administração/licenciamento ----
 FROM build-base AS build-vendor
-ENV NEXT_PUBLIC_CLIENTIX_BUILD_TARGET=vendor
+ENV NEXT_PUBLIC_CLIENTIX_BUILD_TARGET=vendor CLIENTIX_RUNTIME_ROLE=vendor
 RUN pnpm build
 RUN PDFJS_DIR=$(basename node_modules/.pnpm/pdfjs-dist@*) && \
     cp -a "node_modules/pdfjs-dist" ".next/standalone/node_modules/pdfjs-dist" && \
@@ -139,9 +139,20 @@ EXPOSE 3000
 
 # ---- vendor: artefato integrado para a implantação interna do fornecedor ----
 FROM runtime-base AS vendor
+ARG SOURCE_HEAD=unknown
+ARG SOURCE_DIRTY=true
+ENV CLIENTIX_RUNTIME_ROLE=vendor
+LABEL com.clientix.artifact="vendor" \
+      com.clientix.release-eligible="true" \
+      com.clientix.source-head="$SOURCE_HEAD" \
+      com.clientix.source-dirty="$SOURCE_DIRTY" \
+      com.clientix.test-trust-root="false"
 COPY --from=build-vendor --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=build-vendor --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=build-vendor --chown=nextjs:nodejs /app/public ./public
+COPY --chown=nextjs:nodejs control-plane/migrations ./vendor-tools/control-plane-migrations
+COPY --chown=nextjs:nodejs distribution/vendor/control-plane-migrate.mjs ./vendor-tools/control-plane-migrate.mjs
+COPY --chown=nextjs:nodejs distribution/vendor/billing-scheduler.mjs ./vendor-tools/billing-scheduler.mjs
 CMD ["node", "server.js"]
 
 # ---- customer-certification: runtime local, explicit non-release artifact ----

@@ -274,12 +274,20 @@ describe("packaging — o artefato que o cliente instala", () => {
       "clientix-scheduler",
       "clientix-voice-agent",
       "clientix-migrator",
+      "clientix-vendor",
+      "clientix-vendor-migrator",
       "clientix-ingress",
     ]) {
       expect(wf, `publish-image.yml não publica '${imagem}'`).toContain(`name: ${imagem}`);
     }
     expect(wf, "publish-image.yml não constrói Caddy com o módulo Cloudflare").toMatch(
       /name: clientix-ingress\s+dockerfile: Dockerfile\.caddy/,
+    );
+    expect(wf, "publish-image.yml não publica a imagem Vendor").toMatch(
+      /name: clientix-vendor\s+dockerfile: Dockerfile\s+target: vendor/,
+    );
+    expect(wf, "publish-image.yml não publica o migrator Vendor").toMatch(
+      /name: clientix-vendor-migrator\s+dockerfile: Dockerfile\.migrator\s+target: vendor/,
     );
     expect(wf, "publish-image.yml não passa APP_VERSION como build-arg").toContain(
       "APP_VERSION=",

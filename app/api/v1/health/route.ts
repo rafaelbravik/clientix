@@ -39,7 +39,7 @@ type Identidade = "verified" | "rejected" | "unknown";
 /** Credencial é independente do alcance: um 401 pode vir do serviço correto. */
 type Credencial = "accepted" | "rejected" | "unknown" | "not_required";
 /** Readiness exige resposta semântica válida de uma dependência configurada. */
-type Readiness = "ready" | "not_ready" | "unknown" | "not_configured";
+type Readiness = "ready" | "not_ready" | "unknown" | "not_configured" | "not_applicable";
 
 /** Por que o check não passou. `credencial_recusada` é o 401/403 — chegamos lá, e fomos barrados. */
 type MotivoDeFalha =
@@ -387,6 +387,9 @@ async function checkRedis(): Promise<Check> {
 
 async function checkWaha(): Promise<Check> {
   const t0 = Date.now();
+  if (env.CLIENTIX_RUNTIME_ROLE === "vendor") {
+    return check("ok", 0, { readiness: "not_applicable" });
+  }
   const base = env.WAHA_API_BASE_URL;
   if (!base) {
     return check("degraded", 0, {

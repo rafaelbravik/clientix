@@ -13,26 +13,38 @@ type ControlPlaneEnvironment = {
   [key: string]: string | undefined;
   CONTROL_PLANE_DATABASE_URL?: string;
   CONTROL_PLANE_PEPPER?: string;
+  CLIENTIX_RUNTIME_ROLE?: string;
+  CLIENTIX_CUSTOMER_DATABASE_URL?: string;
   SUPABASE_DB_URL?: string;
 };
 
 export class ControlPlaneConfigurationError extends Error {
   constructor() {
-    super("Control Plane exige banco e pepper próprios, configurados fora do runtime do cliente.");
+    super("Control Plane exige banco e pepper próprios, sem apontar para o banco de um Customer.");
     this.name = "ControlPlaneConfigurationError";
   }
 }
 
 export function resolveControlPlaneConfig(
   source: ControlPlaneEnvironment,
-  customerDatabaseUrl: string | undefined = source.SUPABASE_DB_URL,
+  customerDatabaseUrl?: string,
 ): { databaseUrl: string; pepper: string } {
   const parsed = controlPlaneConfigSchema.safeParse(source);
   if (!parsed.success) throw new ControlPlaneConfigurationError();
 
+  // The Vendor may keep its private `control_plane` schema in the same
+  // Vendor-only Supabase project used for platform authentication. Customer
+  // builds still compare against their Supabase database by default. An
+  // explicit customer database URL always takes precedence for deployments
+  // that need a stronger cross-project guard.
+  const protectedCustomerDatabaseUrl =
+    customerDatabaseUrl ??
+    source.CLIENTIX_CUSTOMER_DATABASE_URL ??
+    (source.CLIENTIX_RUNTIME_ROLE === "vendor" ? undefined : source.SUPABASE_DB_URL);
+
   if (
-    customerDatabaseUrl &&
-    pointsToSameDatabase(parsed.data.CONTROL_PLANE_DATABASE_URL, customerDatabaseUrl)
+    protectedCustomerDatabaseUrl &&
+    pointsToSameDatabase(parsed.data.CONTROL_PLANE_DATABASE_URL, protectedCustomerDatabaseUrl)
   ) {
     throw new ControlPlaneConfigurationError();
   }

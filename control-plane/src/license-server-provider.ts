@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { readFileSync } from "node:fs";
 import { z } from "zod";
 
 import { createPool } from "@/lib/agent-engine/db/pool";
@@ -46,10 +47,13 @@ export interface LicenseServerEnvironment {
   CONTROL_PLANE_DATABASE_URL?: string;
   CONTROL_PLANE_PEPPER?: string;
   CONTROL_PLANE_LICENSE_SIGNING_KEYS_JSON?: string;
+  CONTROL_PLANE_LICENSE_SIGNING_KEYS_FILE?: string;
   CONTROL_PLANE_ACTIVE_LICENSE_KEY_ID?: string;
   CONTROL_PLANE_NEXT_CHECK_HOURS?: string;
   CONTROL_PLANE_OFFLINE_VALIDATION_TOLERANCE_DAYS?: string;
   CONTROL_PLANE_CLONE_SESSION_WINDOW_SECONDS?: string;
+  CLIENTIX_RUNTIME_ROLE?: string;
+  CLIENTIX_CUSTOMER_DATABASE_URL?: string;
   SUPABASE_DB_URL?: string;
 }
 
@@ -65,11 +69,19 @@ export interface LicenseServerRuntimeConfig {
 
 export function resolveLicenseServerRuntimeConfig(
   source: LicenseServerEnvironment,
-  customerDatabaseUrl: string | undefined = source.SUPABASE_DB_URL,
+  customerDatabaseUrl?: string,
 ): LicenseServerRuntimeConfig {
   try {
     const database = resolveControlPlaneConfig(source, customerDatabaseUrl);
-    const operational = operationalConfigSchema.parse(source);
+    const signingKeysJson = source.CONTROL_PLANE_LICENSE_SIGNING_KEYS_JSON?.trim()
+      ? source.CONTROL_PLANE_LICENSE_SIGNING_KEYS_JSON
+      : source.CONTROL_PLANE_LICENSE_SIGNING_KEYS_FILE
+        ? readFileSync(source.CONTROL_PLANE_LICENSE_SIGNING_KEYS_FILE, "utf8")
+        : "";
+    const operational = operationalConfigSchema.parse({
+      ...source,
+      CONTROL_PLANE_LICENSE_SIGNING_KEYS_JSON: signingKeysJson,
+    });
     const parsedKeys: unknown = JSON.parse(operational.CONTROL_PLANE_LICENSE_SIGNING_KEYS_JSON);
     const keysSchema = z.record(z.string().min(1).max(100), z.string().min(1));
     const privateKeyMap = keysSchema.parse(parsedKeys);

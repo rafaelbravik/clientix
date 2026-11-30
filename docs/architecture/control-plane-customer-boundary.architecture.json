@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "titulo": "Fronteira do Control Plane e runtime do cliente",
-  "descricao": "O customer mantém verificação local, chave privada de instalação e atestação de sessão; o Control Plane vendor assina licenças, detecta sessões simultâneas e autoriza recuperação em banco separado.",
+  "descricao": "O customer mantém verificação local, chave privada de instalação e atestação de sessão; o Control Plane Vendor assina licenças, detecta sessões simultâneas e autoriza recuperação no schema privado control_plane do Supabase exclusivo do Vendor, com role de runtime restrita.",
   "lanes": [
     { "id": "contrato", "label": "Contrato e classificação" },
     { "id": "build", "label": "Build de cliente/vendor" },
@@ -129,7 +129,7 @@
       "id": "cpdb",
       "lane": "vendor",
       "label": "control_plane.*",
-      "sublabel": "Schema central; migration proíbe aplicação no banco do cliente",
+      "sublabel": "Schema privado no Supabase exclusivo do Vendor; nunca no Supabase Customer",
       "type": "database",
       "dot": "red"
     },

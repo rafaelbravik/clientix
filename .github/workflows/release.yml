@@ -393,7 +393,7 @@ jobs:
 
       # A falha desta cadeia é silenciosa por natureza — a tag existe e ninguém
       # vê erro —, então o workflow prova a CONSEQUÊNCIA em vez de supô-la.
-      - name: As seis imagens existem nesta versão?
+      - name: As oito imagens existem nesta versão?
         if: steps.pendente.outputs.cortar == 'sim'
         env:
           VERSAO: ${{ steps.pendente.outputs.versao }}
@@ -421,11 +421,11 @@ jobs:
           echo "esperando a publicação de v${VERSAO}…"
           for _ in $(seq 1 60); do
             faltando=""
-            for img in clientix-app clientix-worker clientix-scheduler clientix-voice-agent clientix-migrator clientix-ingress; do
+            for img in clientix-app clientix-worker clientix-scheduler clientix-voice-agent clientix-migrator clientix-vendor clientix-vendor-migrator clientix-ingress; do
               [ -n "$(ghcr_digest "$img" "${VERSAO}")" ] || faltando="${faltando} ${img}"
             done
             if [ -z "$faltando" ]; then
-              echo "as seis imagens respondem em ${VERSAO}"
+              echo "as oito imagens respondem em ${VERSAO}"
               break
             fi
             sleep 30
@@ -447,7 +447,7 @@ jobs:
           divergentes=""
           for _ in $(seq 1 20); do
             divergentes=""
-            for img in clientix-app clientix-worker clientix-scheduler clientix-voice-agent clientix-migrator clientix-ingress; do
+            for img in clientix-app clientix-worker clientix-scheduler clientix-voice-agent clientix-migrator clientix-vendor clientix-vendor-migrator clientix-ingress; do
               d_versao=$(ghcr_digest "$img" "${VERSAO}")
               d_stable=$(ghcr_digest "$img" stable)
               echo "  ${img}: ${VERSAO}=${d_versao:-ausente} stable=${d_stable:-ausente}"
@@ -463,7 +463,7 @@ jobs:
             echo "::error::Confira o job promover-stable no run de publish-image.yml da tag v${VERSAO}."
             exit 1
           fi
-          echo "stable e ${VERSAO} são o mesmo manifesto nas seis imagens"
+          echo "stable e ${VERSAO} são o mesmo manifesto nas oito imagens"
 
       # ─── A VERSÃO CHEGOU À VITRINE? ───────────────────────────────────────
       #
