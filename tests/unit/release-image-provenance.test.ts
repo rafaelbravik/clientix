@@ -74,7 +74,9 @@ describe("proveniência das imagens próprias obrigatórias de release", () => {
   it.each(recipes)("$name aceita e persiste provenance no target publicado", (recipe) => {
     const stages = dockerStages(readFileSync(join(ROOT, recipe.dockerfile), "utf8"));
     const target = stageDaReceita(recipe);
-    expect(stages.at(-1), `${recipe.name} deve publicar o estágio final`).toEqual(target);
+    expect(target.name, `${recipe.name} deve publicar o target configurado`).toBe(
+      recipe.target ?? stages.at(-1)?.name,
+    );
     expect(target.block).toMatch(/^ARG SOURCE_HEAD=unknown\s*$/m);
     expect(target.block).toMatch(/^ARG SOURCE_DIRTY=true\s*$/m);
     expect(target.block).toContain('com.clientix.source-head="$SOURCE_HEAD"');

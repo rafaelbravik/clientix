@@ -78,6 +78,11 @@ function createBuildEnvironment(): NodeJS.ProcessEnv {
   result.NEXT_PUBLIC_SUPABASE_ANON_KEY = "placeholder-anon-key";
   result.NEXT_PUBLIC_APP_URL = "https://placeholder.invalid";
   result.NEXT_PUBLIC_ADMIN_URL = "https://placeholder.invalid";
+  // O schema de produção valida WAHA no runtime Customer. Durante o build
+  // isolado, use valores fictícios: esta fase não chama nem precisa do WAHA.
+  result.WAHA_API_BASE_URL = "http://127.0.0.1:3000";
+  result.WAHA_API_KEY = "customer-build-placeholder";
+  result.WAHA_WEBHOOK_BASE_URL = "http://127.0.0.1:3000";
   return result;
 }
 

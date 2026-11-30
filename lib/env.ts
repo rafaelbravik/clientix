@@ -836,6 +836,12 @@ if (!parsed.success && isBuildPhase) {
   // NEXT_PHASE não existe no processo do contêiner e o Compose fixa production.
   seeded.CLIENTIX_INGRESS_MODE = "local";
   seeded.CLIENTIX_ALLOW_INSECURE_HTTP = "true";
+  if ((seeded.CLIENTIX_RUNTIME_ROLE ?? "customer") === "customer") {
+    // WAHA é requisito do Customer em produção, mas não existe durante o build.
+    seeded.WAHA_API_BASE_URL ||= "http://127.0.0.1:3000";
+    seeded.WAHA_API_KEY ||= "customer-build-placeholder";
+    seeded.WAHA_WEBHOOK_BASE_URL ||= "http://127.0.0.1:3000";
+  }
   for (const key of Object.keys(parsed.error.flatten().fieldErrors)) {
     if (!seeded[key]) seeded[key] = "https://build-placeholder.invalid";
   }
