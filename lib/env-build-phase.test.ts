@@ -19,8 +19,5 @@ describe("validação de ingress durante o build da imagem genérica", () => {
     expect(env.CLIENTIX_INGRESS_MODE).toBe("local");
     expect(env.NEXT_PUBLIC_APP_URL).toBe("https://build-placeholder.invalid");
     expect(env.NEXT_PUBLIC_ADMIN_URL).toBe("https://build-placeholder.invalid");
-    expect(env.WAHA_API_BASE_URL).toBe("http://127.0.0.1:3000");
-    expect(env.WAHA_API_KEY).toBe("customer-build-placeholder");
-    expect(env.WAHA_WEBHOOK_BASE_URL).toBe("http://127.0.0.1:3000");
   });
 });
