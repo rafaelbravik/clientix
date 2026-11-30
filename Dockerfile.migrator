@@ -53,6 +53,16 @@ FROM runtime-base AS vendor
 COPY supabase/baseline.sql ./sql/baseline.sql
 COPY supabase/manifest.json ./manifest/manifest.json
 
+ARG SOURCE_HEAD=unknown
+ARG SOURCE_DIRTY=true
+LABEL org.opencontainers.image.source="https://github.com/rafaelbravik/clientix" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.title="Clientix Vendor database migrator" \
+      com.clientix.artifact="migrator-vendor" \
+      com.clientix.release-eligible="true" \
+      com.clientix.source-head="$SOURCE_HEAD" \
+      com.clientix.source-dirty="$SOURCE_DIRTY"
+
 # Migração de clientes: funções normais de tenant seguem membership/RLS e não
 # dependem da persistência de suporte. A tabela legada permanece no baseline
 # apenas por compatibilidade de schema. Este é o target padrão.

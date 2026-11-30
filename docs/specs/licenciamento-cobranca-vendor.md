@@ -33,7 +33,7 @@ Operações mutáveis de navegador exigem Platform Admin com scope `full`, MFA q
 
 ## Limites conhecidos
 
-Não há gateway financeiro conectado, checkout, captura automática de pagamento, reembolso remoto, nota fiscal, automação de cobrança externa ou envio de notificações. `MANUAL` só registra um pagamento após confirmação administrativa por operador autorizado. Stripe e Mercado Pago ficam `DISABLED_PENDING_LIC05`; esta wave não valida segurança nativa deles. O Control Plane deve ser implantado e migrado no banco Vendor separado; nenhuma migration desta wave é aplicada a `deskcomm-crm`.
+Não há gateway financeiro conectado, checkout, captura automática de pagamento, reembolso remoto, nota fiscal, automação de cobrança externa ou envio de notificações. `MANUAL` só registra um pagamento após confirmação administrativa por operador autorizado. Stripe e Mercado Pago ficam `DISABLED_PENDING_LIC05`; esta wave não valida segurança nativa deles. O Control Plane deve ser implantado no schema privado do Supabase exclusivo do Vendor, nunca no banco do Customer; nenhuma migration desta wave é aplicada ao banco `deskcomm-crm`.
 
 ## Evidência LIC-04 closeout
 

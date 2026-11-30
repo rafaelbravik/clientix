@@ -46,6 +46,8 @@ describe("LIC-04 route security boundary", () => {
     expect(job).toContain("getControlPlaneBillingService().runMaintenance");
     expect(policy).toContain('"app/api/v1/billing"');
     expect(policy).toContain('"control-plane"');
+    expect(policy).toContain('"CONTROL_PLANE_LICENSE_SIGNING_KEYS_FILE"');
+    expect(policy).toContain('"app/api/v1/cron/vendor-billing-maintenance/route.ts"');
     expect(customerEnv).not.toContain("CONTROL_PLANE_BILLING_WEBHOOK_SECRETS_JSON");
     expect(customerEnv).not.toContain("CONTROL_PLANE_LICENSE_SIGNING_KEYS_JSON");
     expect(vendorEnv).toContain("CONTROL_PLANE_BILLING_WEBHOOK_SECRETS_JSON=");

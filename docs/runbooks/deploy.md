@@ -69,11 +69,9 @@ commit → push → PR → merge na main → CI publica imagem → VPS puxa
    VPS não existe: o CI não o vê, some se a VPS for reconstruída, e é invisível
    pra qualquer outra pessoa.
 2. **PR e merge na `main`.** `publish-image.yml` dispara em push na `main` (ou
-   tag `v*`) e publica **seis** imagens — `clientix-app`, `clientix-worker`,
-   `clientix-scheduler`, `clientix-voice-agent`, `clientix-migrator` e
-   `clientix-ingress` — sempre na mesma versão. O compose HostGator puxa os quatro
-   runtimes; o instalador comercial também usa migrator e ingress. O build roda nos
-   runners do GitHub, nunca na VPS do usuário.
+   tag `v*`) e publica oito imagens privadas na mesma versão. Seis atendem a
+   instalação Customer; `clientix-vendor` e `clientix-vendor-migrator` compõem o
+   deployment separado do Vendor. O build roda nos runners do GitHub, nunca na VPS.
 3. **Deploy na VPS.** Numa instalação real isto é `bash hostgator-setup-kit/update.sh`,
    não um `up -d` na mão: ele usa a credencial Docker do usuário atual, puxa a tag publicada,
    re-aplica o `baseline.sql`, faz backup antes e grava os runtimes no `.env`.

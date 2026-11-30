@@ -30,6 +30,11 @@ const DIR_CRON = join(RAIZ, "app", "api", "v1", "cron");
 // do cron à internet da VPS. A cerca continua a mesma; só a fonte da verdade do
 // "o que roda" mudou de arquivo.
 const CRONTAB = join(RAIZ, "docker", "scheduler", "entrypoint.sh");
+const COMPOSE_VENDOR = readFileSync(join(RAIZ, "docker-compose.vendor.yml"), "utf8");
+const AGENDAMENTO_EXTERNO: Record<string, string> = {
+  "vendor-billing-maintenance":
+    "executado pelo serviço privado vendor-billing-scheduler, separado do crontab Customer",
+};
 
 /** As rotas que existem, lidas do disco — não de uma lista mantida à mão. */
 function rotasNoCodigo(): string[] {
@@ -56,13 +61,25 @@ describe("rotas de cron × agendamento no self-host", () => {
   });
 
   it("toda rota de cron do código está agendada no scheduler", () => {
-    const naoAgendadas = rotasNoCodigo().filter((r) => !rotasAgendadas().includes(r));
+    const naoAgendadas = rotasNoCodigo().filter(
+      (r) => !rotasAgendadas().includes(r) && !(r in AGENDAMENTO_EXTERNO),
+    );
     expect(
       naoAgendadas,
       `Rota(s) de cron sem linha no crontab de docker/scheduler/entrypoint.sh: ` +
         `${naoAgendadas.join(", ")}. Num self-host elas NUNCA rodam, e a feature não dá erro — ` +
         `só não acontece. Adicione a linha (ou apague a rota, se ela morreu).`,
     ).toEqual([]);
+  });
+
+  it("rotas fora do scheduler Customer têm um agendador dedicado documentado", () => {
+    const rotas = rotasNoCodigo();
+    for (const [rota, motivo] of Object.entries(AGENDAMENTO_EXTERNO)) {
+      expect(rotas, `${rota} não existe mais; remova a exceção`).toContain(rota);
+      expect(motivo.trim()).not.toBe("");
+      expect(COMPOSE_VENDOR).toContain("vendor-billing-scheduler:");
+      expect(COMPOSE_VENDOR).toContain(`/api/v1/cron/${rota}`);
+    }
   });
 
   it("todo agendamento aponta para uma rota que existe", () => {

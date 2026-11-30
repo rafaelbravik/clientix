@@ -103,6 +103,9 @@ function nomeDaImagemDoManifest(key: string): string {
 }
 
 const IMAGENS = imagensDaMatriz();
+const IMAGENS_CUSTOMER = IMAGENS.filter(
+  (imagem) => imagem !== "clientix-vendor" && imagem !== "clientix-vendor-migrator",
+);
 
 describe("listas de imagens Clientix seguem a matriz de publicação", () => {
   it("o instrumento encontra a matriz e detecta nomes duplicados", () => {
@@ -135,7 +138,7 @@ describe("listas de imagens Clientix seguem a matriz de publicação", () => {
     expect(imagensDoTesteDePackaging(), "packaging-artefato-do-cliente divergiu da matriz").toEqual(IMAGENS);
   });
 
-  it("manifesto e updater permitem exatamente os repositórios das imagens publicadas", () => {
+  it("manifesto e updater permitem exatamente as imagens do instalador Customer", () => {
     const repositoriosManifesto = nomesDeRepositorios(manifestVerifier, "PRODUCTION_REPOSITORIES");
     const chavesManifesto = [
       ...chavesDeArray(manifestVerifier, "IMAGE_KEYS"),
@@ -145,10 +148,12 @@ describe("listas de imagens Clientix seguem a matriz de publicação", () => {
     const chavesUpdater = entradasDeRepositorios(updater, "IMAGE_REPOSITORIES")
       .map(({ key }) => nomeDaImagemDoManifest(key)).sort();
 
-    expect(repositoriosManifesto).toEqual(IMAGENS);
-    expect(chavesManifesto).toEqual(IMAGENS);
-    expect(repositoriosUpdater).toEqual(IMAGENS);
-    expect(chavesUpdater).toEqual(IMAGENS);
+    expect(repositoriosManifesto).toEqual(IMAGENS_CUSTOMER);
+    expect(chavesManifesto).toEqual(IMAGENS_CUSTOMER);
+    expect(repositoriosUpdater).toEqual(IMAGENS_CUSTOMER);
+    expect(chavesUpdater).toEqual(IMAGENS_CUSTOMER);
+    expect(IMAGENS_CUSTOMER).not.toContain("clientix-vendor");
+    expect(IMAGENS_CUSTOMER).not.toContain("clientix-vendor-migrator");
     expect(updater).toContain("const REQUIRED_IMAGE_KEYS = Object.keys(IMAGE_REPOSITORIES);");
   });
 

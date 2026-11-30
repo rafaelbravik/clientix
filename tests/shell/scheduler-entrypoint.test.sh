@@ -56,9 +56,9 @@ rodar() { # $1 = valor de INTERNAL_SECRET ("" = ausente)
 echo "scheduler: o crontab é gerado com todas as rotas"
 RC="$(rodar 'segredo-simples')"
 check "o entrypoint termina com sucesso" test "$RC" -eq 0
-ROTAS_CODIGO="$(find app/api/v1/cron -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
+ROTAS_CODIGO="$(find app/api/v1/cron -mindepth 1 -maxdepth 1 -type d ! -name vendor-billing-maintenance | wc -l | tr -d ' ')"
 ROTAS_CRONTAB="$(grep -oE 'api/v1/cron/[a-z0-9-]+' "$TMP/crontab" | sort -u | wc -l | tr -d ' ')"
-check "as $ROTAS_CODIGO rotas do código estão no crontab (achei $ROTAS_CRONTAB)" \
+check "as $ROTAS_CODIGO rotas Customer estão no crontab (achei $ROTAS_CRONTAB)" \
   test "$ROTAS_CODIGO" -eq "$ROTAS_CRONTAB"
 check "uma linha por cron, nenhuma vazia" \
   test "$(grep -c . "$TMP/crontab")" -eq "$(wc -l < "$TMP/crontab" | tr -d ' ')"

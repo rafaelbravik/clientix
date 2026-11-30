@@ -80,7 +80,7 @@ O dashboard apresenta contagens e vencimentos por janela, com busca, filtros, or
 | código de recuperação da instalação       | VENDOR_ONLY → uso único | Mostrado uma vez; o banco central guarda apenas HMAC e expiração.                                             |
 | IMPERSONATE_COOKIE_SECRET                 | VENDOR_ONLY             | Lido apenas pelo código vendor; não é requerido nem gerado pelo instalador customer.                          |
 | trust root pública Ed25519                | CUSTOMER_RUNTIME        | Distribuída para verificar licenças locais; não permite emitir licenças.                                      |
-| credencial do banco central               | VENDOR_ONLY             | Nunca substitui SUPABASE_DB_URL e não é herdada pelo build customer.                                          |
+| credencial do banco central               | VENDOR_ONLY             | Role PostgreSQL restrita ao schema `control_plane`; nunca substitui `SUPABASE_DB_URL` nem é herdada pelo build customer. |
 
 O script build:customer usa uma allowlist de ambiente e placeholders públicos; não herda credenciais do shell nem lê arquivos .env. O alvo padrão do Docker é runner customer; --target vendor compila o app integrado.
 
@@ -102,7 +102,7 @@ O script build:customer usa uma allowlist de ambiente e placeholders públicos; 
 
 pnpm build:customer filtra os caminhos de CUSTOMER_BUILD_EXCLUDED_PATHS, instala dependências offline na cópia temporária, remove comandos de operador de `package.json` e compila o Next isolado. A validação recusa o artefato se restar rota administrativa ou suporte, se faltar a rota local de licença ou se houver marcador de issuer, Control Plane, credencial central, chave privada PEM, arquivo de chave privada ou impersonação. Ela também inspeciona nomes de caminhos no standalone, static e public. `.clientix-local` é excluído do contexto Docker, mantendo backups e runtime local fora de todas as etapas da imagem. O target customer desativa sourcemaps de browser, servidor e prerender e falha o build se restar mapa de aplicação; o target vendor mantém seu comportamento próprio. O artefato contém standalone/, static/ e public/.
 
-docker build produz runner customer. docker build --target vendor mantém a aplicação integrada interna. A imagem vendor não é publicada por este trabalho.
+docker build produz runner customer. docker build --target vendor produz a imagem integrada do fornecedor, publicada como `clientix-vendor` e implantada em uma VPS separada. O Vendor usa um projeto Supabase exclusivo para autenticação e para o banco central de licenças: as tabelas do Control Plane ficam no schema privado `control_plane`, acessadas pelo runtime com a role restrita `clientix_control_plane`. O projeto Supabase do Vendor nunca é o mesmo do Customer Cloud. As migrações usam uma URL administrativa carregada somente pelo contêiner one-shot; ela não chega ao app nem ao scheduler. Na VPS de produção não há Postgres adicional para licenciamento.
 
 ## Verificações G1.3 e G1.4
 
@@ -114,9 +114,9 @@ As chaves privadas de assinatura permanecem externas. O artefato customer recebe
 
 ## LIC-04 — Billing Vendor
 
-O Control Plane inclui billing em banco separado. Nesta wave, `MANUAL` é o único provedor habilitado; Stripe e Mercado Pago são negados em código até LIC-05. A confirmação de pagamento, renovação, avanço do período e outbox da próxima revisão assinada são uma transação PostgreSQL. O License Server assina na hora pelo issuer Vendor, guarda o documento e hashes em `licensing_license_artifacts`, e grava o evento de assinatura na mesma instrução. Se falhar, o artefato segue `PENDING` com retry; a operação administrativa informa que a reemissão não terminou. A validação online só entrega a revisão persistida e o LIC-01 a verifica antes de substituir o arquivo local atomicamente.
+O Control Plane inclui billing no schema privado `control_plane` do Supabase Vendor, separado do banco Customer. Nesta wave, `MANUAL` é o único provedor habilitado; Stripe e Mercado Pago são negados em código até LIC-05. A confirmação de pagamento, renovação, avanço do período e outbox da próxima revisão assinada são uma transação PostgreSQL. O License Server assina na hora pelo issuer Vendor, guarda o documento e hashes em `licensing_license_artifacts`, e grava o evento de assinatura na mesma instrução. Se falhar, o artefato segue `PENDING` com retry; a operação administrativa informa que a reemissão não terminou. A validação online só entrega a revisão persistida e o LIC-01 a verifica antes de substituir o arquivo local atomicamente.
 
-O processo privado `pnpm control-plane:billing-scheduler` roda imediatamente e então a cada 15 minutos por padrão (`CONTROL_PLANE_BILLING_SCHEDULER_INTERVAL_MS`). Um advisory lock de sessão PostgreSQL serializa réplicas e também protege o comando one-shot. A rodada executa maintenance, reconciliação e retry da outbox. O deployment Vendor deve configurar somente esse processo e suas credenciais privadas. O customer build exclui as rotas de billing, páginas administrativas, scheduler, credenciais e `control-plane/**`.
+O processo privado de billing roda imediatamente e então a cada 15 minutos por padrão (`CONTROL_PLANE_BILLING_SCHEDULER_INTERVAL_MS`). A imagem Vendor executa um sidecar que chama a rota interna autenticada, que mantém o mesmo advisory lock PostgreSQL do comando one-shot. A rodada executa maintenance, reconciliação e retry da outbox. O deployment Vendor usa somente esse scheduler e suas credenciais privadas. O customer build exclui a rota de cron Vendor, as rotas de billing, páginas administrativas, credenciais e `control-plane/**`.
 
 ## Living System Checklist
 

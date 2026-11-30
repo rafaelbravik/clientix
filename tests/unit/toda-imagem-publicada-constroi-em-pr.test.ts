@@ -92,9 +92,11 @@ function jobsDaMatriz(texto = yml): Combinacao[] {
     const eixo = /^ {8}([a-z_]+):\s*\[(.*)\]\s*$/.exec(l);
     const novoItem = /^ {10}- ([a-z_]+):\s*(.+?)\s*$/.exec(l);
     const campo = /^ {12}([a-z_]+):\s*(.+?)\s*$/.exec(l);
-    if (eixo?.[1] && eixo[2] !== undefined) eixos[eixo[1]] = eixo[2].split(",").map((v) => v.trim());
+    if (eixo?.[1] && eixo[2] !== undefined)
+      eixos[eixo[1]] = eixo[2].split(",").map((v) => v.trim());
     else if (novoItem?.[1] && novoItem[2]) itens.push({ [novoItem[1]]: novoItem[2] });
-    else if (campo?.[1] && campo[2] && itens.length > 0) Object.assign(itens[itens.length - 1] ?? {}, { [campo[1]]: campo[2] });
+    else if (campo?.[1] && campo[2] && itens.length > 0)
+      Object.assign(itens[itens.length - 1] ?? {}, { [campo[1]]: campo[2] });
   }
   const chaves = Object.keys(eixos);
   let combinacoes: Combinacao[] = chaves.length > 0 ? [{}] : [];
@@ -140,8 +142,16 @@ describe("toda imagem publicada é construída em PR", () => {
 
   it("a matriz gera um job por receita E por arquitetura — nenhum item do include engole o anterior", () => {
     const jobs = jobsDaMatriz();
-    const pares = new Set(jobs.map((j) => `${j.dockerfile ?? "?"} ${j.arch ?? "?"}`));
-    const esperado = receitasPublicadas().flatMap((r) => ["amd64", "arm64"].map((a) => `${r} ${a}`));
+    // Imagens distintas podem compartilhar Dockerfile (por exemplo, os alvos
+    // Customer e Vendor). A unidade publicada é `name`, não o caminho da receita.
+    const pares = new Set(jobs.map((j) => `${j.name ?? "?"} ${j.arch ?? "?"}`));
+    const matriz = recorteDoJob(yml, "build-and-push").job;
+    const eixoDeNomes = /^ {8}name:\s*\[([^\]]+)\]/m.exec(matriz)?.[1] ?? "";
+    const nomes = eixoDeNomes
+      .split(",")
+      .map((nome) => nome.trim())
+      .filter(Boolean);
+    const esperado = nomes.flatMap((nome) => ["amd64", "arm64"].map((arch) => `${nome} ${arch}`));
     expect(
       [...pares].sort(),
       "A matriz de build-and-push não gera todas as combinações imagem × arquitetura. Declare `name` e\n" +
@@ -157,7 +167,9 @@ describe("toda imagem publicada é construída em PR", () => {
       "$1          - name: deskcomm-inventada\n            dockerfile: Dockerfile.inventada\n",
     );
     const emPr = new Set(receitasConstruidasEmPr(sabotado));
-    expect(receitasPublicadas(sabotado).filter((r) => !emPr.has(r))).toContain("Dockerfile.inventada");
+    expect(receitasPublicadas(sabotado).filter((r) => !emPr.has(r))).toContain(
+      "Dockerfile.inventada",
+    );
   });
 
   it("o modelo da matriz enxerga o defeito do #1938 (controle negativo)", () => {

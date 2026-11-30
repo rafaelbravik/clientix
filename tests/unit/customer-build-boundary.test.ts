@@ -48,6 +48,7 @@ describe("customer build boundary", () => {
       "app/admin",
       "app/api/v1/admin",
       "app/api/v1/billing",
+      "app/api/v1/cron/vendor-billing-maintenance/route.ts",
       "app/api/v1/licensing",
       "app/api/v1/licenses",
       "app/api/v1/auth/support",
@@ -76,6 +77,7 @@ describe("customer build boundary", () => {
     expect(isCustomerBuildExcludedPath("app/api/v1/admin/users/[id]/route.ts")).toBe(true);
     expect(isCustomerBuildExcludedPath("app/api/v1/owner/tenants/[id]/subscription/route.ts")).toBe(false);
     expect(isCustomerBuildExcludedPath("app/api/v1/billing/webhooks/stripe/route.ts")).toBe(true);
+    expect(isCustomerBuildExcludedPath("app/api/v1/cron/vendor-billing-maintenance/route.ts")).toBe(true);
     expect(isCustomerBuildExcludedPath("app/api/v1/admin/license/route.ts")).toBe(false);
     expect(isCustomerBuildExcludedPath("app/api/v1/admin/license/validate/route.ts")).toBe(false);
     expect(isCustomerBuildExcludedPath("app/api/v1/admin/license/update/route.ts")).toBe(false);

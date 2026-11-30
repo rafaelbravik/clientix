@@ -17,9 +17,10 @@ públicos. Esse estado não expressa mais a política de distribuição aprovada
 
 ## Decisão
 
-1. Manter privados os seis pacotes de imagem publicados: `clientix-app`,
+1. Manter privados os pacotes de imagem publicados: `clientix-app`,
    `clientix-worker`, `clientix-scheduler`, `clientix-voice-agent`,
-   `clientix-migrator` e `clientix-ingress`.
+   `clientix-migrator`, `clientix-ingress`, `clientix-vendor` e
+   `clientix-vendor-migrator`.
 2. Não habilitar **Inherit access from source repository**. O repositório público não deve
    conceder leitura anônima aos pacotes.
 3. O dono concede **Read** por pacote à conta GitHub do cliente. Para baixar, o cliente usa
