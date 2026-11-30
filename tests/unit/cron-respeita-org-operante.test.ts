@@ -79,6 +79,8 @@ const SEM_FILTRO: Record<string, string> = {
   "sync-model-catalog": "catálogo da instalação inteira; não pertence a organização nenhuma",
   "webhook-log-retention": "retenção do arquivo de webhook: obrigação, nunca bloqueada",
   "webhook-replay": "reprocessa ENTRADA do WAHA; mensagem que chega continua gravada (spec §1.3)",
+  "vendor-billing-maintenance":
+    "opera somente no ledger global de billing do Control Plane; licenças e assinaturas não dependem do estado operacional do tenant Customer",
 };
 
 function rotasDeCron(): string[] {

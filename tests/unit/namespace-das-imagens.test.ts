@@ -81,15 +81,13 @@ const RAIZ = process.cwd();
 
 const COMUM = fs.readFileSync(path.join(RAIZ, "hostgator-setup-kit/_common.sh"), "utf8");
 const COMPOSE = fs.readFileSync(path.join(RAIZ, "docker-compose.prod.yml"), "utf8");
+const COMPOSE_VENDOR = fs.readFileSync(path.join(RAIZ, "docker-compose.vendor.yml"), "utf8");
 const PUBLICA = fs.readFileSync(path.join(RAIZ, ".github/workflows/publish-image.yml"), "utf8");
 const ENV_EXEMPLO = createHostgatorTemplateFixture({
   app: "ghcr.io/clientix-test/clientix-app:stable",
   worker: "ghcr.io/clientix-test/clientix-worker:stable",
   scheduler: "ghcr.io/clientix-test/clientix-scheduler:stable",
 });
-
-
-
 
 /**
  * A deferência à âncora EXTERNA: numa corrida interna a um fork, este arquivo
@@ -121,7 +119,6 @@ const ENV_EXEMPLO = createHostgatorTemplateFixture({
  * outro — e para esse a mensagem de falha diz, em três linhas, o que fazer.
  */
 
-
 /**
  * Um fork que publica as próprias imagens muda `IMG_NS` — e precisa mudar junto
  * os outros dois arquivos que não têm de onde derivar. Esta frase é a que ele lê
@@ -129,9 +126,9 @@ const ENV_EXEMPLO = createHostgatorTemplateFixture({
  * o que fazer, não que ele errou.
  */
 const RECADO_AO_FORK =
-  "Publicando as próprias imagens? Troque o namespace em três lugares, e só neles: " +
-  "IMG_NS em hostgator-setup-kit/_common.sh, o default das três linhas `image:` de " +
-  "docker-compose.prod.yml, e as três *_IMAGE de .env.hostgator.example. Depois " +
+  "Publicando as próprias imagens? Troque o namespace nas declarações independentes: " +
+  "IMG_NS em hostgator-setup-kit/_common.sh, os composes de produção e as *_IMAGE " +
+  "de .env.hostgator.example. Depois " +
   "atualize NAMESPACE_DESTE_REPO neste arquivo, e a URL do repositório em " +
   "install.sh, comecar.sh, _common.sh e nos três Dockerfiles (os casos abaixo " +
   "prendem os seis). Todo o resto deriva de IMG_NS. Se você está lendo isto no CI " +
@@ -211,8 +208,10 @@ describe("o default do compose diz o mesmo que o kit", () => {
   CHAVES.forEach((chave, i) => {
     it(`o default de ${chave} usa o namespace de IMG_NS`, () => {
       const m = COMPOSE.match(new RegExp(`^\\s*image: \\$\\{${chave}:-([^}]+)\\}`, "m"));
-      expect(m, `não achei a linha \`image: \${${chave}:-…}\` em docker-compose.prod.yml`)
-        .not.toBeNull();
+      expect(
+        m,
+        `não achei a linha \`image: \${${chave}:-…}\` em docker-compose.prod.yml`,
+      ).not.toBeNull();
       expect(m![1]).toBe(`${imgNs()}/${reposDoKit()[i]}:stable`);
     });
 
@@ -223,6 +222,22 @@ describe("o default do compose diz o mesmo que o kit", () => {
       expect(m, `não achei \`${chave}=\` na fixture sintética`).not.toBeNull();
       expect(m![1]).toBe(`ghcr.io/clientix-test/${reposDoKit()[i]}:stable`);
     });
+  });
+
+  it("as imagens Clientix do compose Vendor usam o namespace ancorado deste repo", () => {
+    const imagens = [
+      ...COMPOSE_VENDOR.matchAll(/^\s+image:\s+(ghcr\.io\/[^/\s]+\/clientix-[^:\s]+):/gm),
+    ]
+      .map((match) => match[1]!)
+      .sort();
+    expect(imagens.map((ref) => ref.slice(ref.lastIndexOf("/") + 1))).toEqual([
+      "clientix-ingress",
+      "clientix-vendor",
+      "clientix-vendor",
+      "clientix-vendor",
+      "clientix-vendor-migrator",
+    ]);
+    expect(imagens.every((ref) => ref.startsWith(`${imgNs()}/`))).toBe(true);
   });
 });
 
@@ -295,13 +310,12 @@ describe("o kit aponta para o que o CI realmente publica", () => {
   });
 
   it("lê o PAT sem eco e entrega ao Docker exclusivamente por stdin", () => {
-    expect(COMUM).toContain('read -r -s -p');
+    expect(COMUM).toContain("read -r -s -p");
     expect(COMUM).toContain('docker login ghcr.io --username "$username" --password-stdin');
     expect(COMUM).toContain('chmod 700 "$docker_config_dir"');
     expect(COMUM).toContain('chmod 600 "$DOCKER_CONFIG/config.json"');
-    expect(COMUM).not.toContain('GHCR_TOKEN=');
+    expect(COMUM).not.toContain("GHCR_TOKEN=");
   });
-
 
   it("o registry do kit é o mesmo do workflow de publicação", () => {
     const m = PUBLICA.match(/^\s*REGISTRY:\s*(\S+)$/m);
@@ -323,16 +337,21 @@ describe("o kit aponta para o que o CI realmente publica", () => {
     // que um artefato obrigatório saia da matriz sem obrigar o kit legado a
     // declarar esses serviços como próprios.
     const naMatriz = [...PUBLICA.matchAll(/^\s{10}- name: (\S+)$/gm)].map((m) => m[1]);
-    expect(naMatriz.length, "a matriz de publish-image.yml veio vazia — o leitor cegou").toBeGreaterThanOrEqual(4);
+    expect(
+      naMatriz.length,
+      "a matriz de publish-image.yml veio vazia — o leitor cegou",
+    ).toBeGreaterThanOrEqual(4);
     const imagensDoKit = reposDoKit();
     expect(naMatriz).toEqual(expect.arrayContaining(imagensDoKit));
-    expect([...naMatriz].sort()).toEqual([
-      ...imagensDoKit,
-      "clientix-migrator",
-      "clientix-vendor",
-      "clientix-vendor-migrator",
-      "clientix-ingress",
-    ].sort());
+    expect([...naMatriz].sort()).toEqual(
+      [
+        ...imagensDoKit,
+        "clientix-migrator",
+        "clientix-vendor",
+        "clientix-vendor-migrator",
+        "clientix-ingress",
+      ].sort(),
+    );
   });
 });
 
@@ -341,7 +360,7 @@ describe("o kit aponta para o que o CI realmente publica", () => {
  *
  * Sem ela, o literal volta a se espalhar — e uma âncora que convive com 30
  * cópias não é âncora, é a primeira de 31 afirmações que podem divergir.
- * A allowlist contem cinco caminhos de codigo/fixture:
+ * A allowlist contem seis caminhos de codigo/fixture:
  *
  *   _common.sh               a FONTE: o literal nasce aqui
  *   docker-compose.prod.yml  YAML não deriva de shell; conferido acima
@@ -351,6 +370,9 @@ describe("catraca: ninguém mais repete o namespace", () => {
   const PERMITIDO = new Set([
     "hostgator-setup-kit/_common.sh",
     "docker-compose.prod.yml",
+    // O stack Vendor é um compose separado e declara os próprios artefatos;
+    // o caso acima compara seu namespace com a mesma âncora IMG_NS.
+    "docker-compose.vendor.yml",
     // FIXTURE de comentário REAL de PR, capturada para os instrumentos de triagem.
     // O literal aparece dentro do texto que um humano escreveu num PR
     // (`ghcr.io/melgarafael/deskcommcrm:1.29.0`, citado ao diagnosticar o pdf.js).

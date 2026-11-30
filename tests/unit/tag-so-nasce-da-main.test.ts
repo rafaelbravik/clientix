@@ -24,7 +24,10 @@ function job(yml: string, nome: string): string {
 
 describe("nenhuma tag publica sem estar contida na main", () => {
   it("o job da trava existe", () => {
-    expect(job(publish, "a-tag-veio-da-main"), "a trava de procedência sumiu de publish-image.yml").not.toBe("");
+    expect(
+      job(publish, "a-tag-veio-da-main"),
+      "a trava de procedência sumiu de publish-image.yml",
+    ).not.toBe("");
   });
 
   it.each(["build-and-push", "imagem-do-app-sobe"])(
@@ -83,7 +86,16 @@ describe("a tag nasce no CI, e nunca do GITHUB_TOKEN", () => {
     expect(t).toContain("docker login ghcr.io --username");
     expect(t).toContain("--password-stdin");
     expect(t).toContain("ghcr.io/${GITHUB_REPOSITORY_OWNER}/$1:$2");
-    for (const img of ["clientix-app", "clientix-worker", "clientix-scheduler", "clientix-voice-agent", "clientix-migrator", "clientix-ingress"]) {
+    for (const img of [
+      "clientix-app",
+      "clientix-worker",
+      "clientix-scheduler",
+      "clientix-voice-agent",
+      "clientix-migrator",
+      "clientix-vendor",
+      "clientix-vendor-migrator",
+      "clientix-ingress",
+    ]) {
       expect(t, `a conferência não cobre ${img}`).toContain(img);
     }
     expect(t).toMatch(/::error::/);

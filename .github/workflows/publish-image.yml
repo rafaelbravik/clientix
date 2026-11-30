@@ -586,7 +586,7 @@ jobs:
   # NÚMERO sempre (cada imagem, independente — ninguém instala por um número que
   # o instalador não escreveu) e mover o CANAL num job final.
   promover-stable:
-    # Sem `always()`, e isso é o ponto: `needs` só libera quando as seis entradas
+    # Sem `always()`, e isso é o ponto: `needs` só libera quando as oito entradas
     # deram `success`. Com `always()` o canal andaria por cima de uma irmã que
     # falhou, que é exatamente o defeito de volta com outra roupa.
     # `imagens-de-fundo-sobem` entrou aqui de propósito (#604): worker ou
@@ -1060,7 +1060,14 @@ jobs:
     # justificativa do teste antecipa — "um job novo nasce sem bloco e herda o
     # default de novo".
     permissions: {}
-    needs: [a-tag-veio-da-main, build-and-push, juntar-manifestos, imagem-do-app-sobe, imagens-de-fundo-sobem]
+    needs:
+      [
+        a-tag-veio-da-main,
+        build-and-push,
+        juntar-manifestos,
+        imagem-do-app-sobe,
+        imagens-de-fundo-sobem,
+      ]
     steps:
       - name: Falhar se qualquer imagem não construiu — ou se o app não sobe
         env:

@@ -41,6 +41,11 @@ jobs:
           NEXT_TELEMETRY_DISABLED: "1"
           CLIENTIX_INGRESS_MODE: local
           CLIENTIX_ALLOW_INSECURE_HTTP: "true"
+          # O schema de ambiente exige a configuração WAHA no build de produção
+          # do Customer. São valores de teste: este job só compila e não chama o WAHA.
+          WAHA_API_BASE_URL: http://127.0.0.1:3000
+          WAHA_API_KEY: perf-build-placeholder
+          WAHA_WEBHOOK_BASE_URL: http://127.0.0.1:3000
           NEXT_PUBLIC_APP_URL: http://127.0.0.1:3000
           NEXT_PUBLIC_ADMIN_URL: http://127.0.0.1:3000
           # "off", não vazio: vazio seleciona o Sentry DA COMUNIDADE
