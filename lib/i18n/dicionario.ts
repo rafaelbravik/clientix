@@ -15038,6 +15038,15 @@ export const DICIONARIO: Traducoes = {
   "Configure o aplicativo MTProto uma vez para esta instalação. As empresas compartilham o API ID e o API Hash; cada tenant conecta o próprio telefone em Conexões.": {
     es: "Configura la aplicación MTProto una sola vez para esta instalación. Las empresas comparten el API ID y el API Hash; cada tenant conecta su propio teléfono en Conexiones.",
   },
+  "Não foi possível carregar o QR do WAHA. Verifique o serviço e tente novamente.": { es: "No se pudo cargar el QR de WAHA. Revisa el servicio e inténtalo de nuevo." },
+  "Carregar QR novamente": { es: "Volver a cargar el QR" },
+  "Não foi possível consultar o WAHA. Confira se o serviço está ativo e tente novamente.": { es: "No se pudo consultar WAHA. Comprueba que el servicio esté activo e inténtalo de nuevo." },
+  "O WAHA ainda não liberou o QR. Confira o serviço e tente consultar novamente.": { es: "WAHA todavía no ha liberado el QR. Comprueba el servicio e inténtalo de nuevo." },
+  "Verificar novamente": { es: "Volver a comprobar" },
+  "O WAHA está preparando esta sessão há mais de 30 segundos. Verifique novamente ou gere um novo QR.": { es: "WAHA está preparando esta sesión desde hace más de 30 segundos. Vuelve a comprobarlo o genera un nuevo QR." },
+  "Confirmar novo pareamento": { es: "Confirmar nuevo emparejamiento" },
+  "Gerar um novo QR encerra a autorização salva desta sessão no WAHA. Você precisará escanear o novo QR pelo WhatsApp do celular. O histórico do Clientix será mantido.": { es: "Generar un nuevo QR cerrará la autorización guardada de esta sesión en WAHA. Tendrás que escanear el nuevo QR desde WhatsApp en el celular. Se conservará el historial de Clientix." },
+  "Desconectar e gerar QR": { es: "Desconectar y generar QR" },
 };
 
 /**

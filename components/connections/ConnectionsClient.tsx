@@ -33,6 +33,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -145,7 +155,11 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
   const [busyId, setBusyId] = useState<string | null>(null);
   const createKey = useRef<string | null>(null);
   const [connectionDetail, setConnectionDetail] = useState<string | null>(null);
-  const routing = useQuery({ queryKey: ["channel-routing-settings"], queryFn: () => apiClient.get<{ data: ChannelRoutingSettings }>("/api/v1/settings/routing/channels") });
+  const routing = useQuery({
+    queryKey: ["channel-routing-settings"],
+    queryFn: () =>
+      apiClient.get<{ data: ChannelRoutingSettings }>("/api/v1/settings/routing/channels"),
+  });
   const [creating, setCreating] = useState(false);
   const [connectOptionsOpen, setConnectOptionsOpen] = useState(false);
   const [guardarHistorico, setGuardarHistorico] = useState(false);
@@ -199,7 +213,7 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
       const res = await apiClient.post<{ data: ChannelSession }>(
         "/api/v1/channel-sessions",
         { guardar_historico: guardarHistorico },
-        { idempotencyKey: createKey.current ??= randomId(), timeoutMs: 120_000 },
+        { idempotencyKey: (createKey.current ??= randomId()), timeoutMs: 120_000 },
       );
       invalidate();
       createKey.current = null;
@@ -208,7 +222,10 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
       setQr({ sessionId: res.data.id, title: t("Conectar novo WhatsApp") });
     } catch (err) {
       toast.error(errMsg(err, "Não foi possível iniciar a conexão.", t));
-      if (err instanceof ApiError) setConnectionDetail(JSON.stringify({ code: err.code, request_id: err.requestId, ...err.details }, null, 2));
+      if (err instanceof ApiError)
+        setConnectionDetail(
+          JSON.stringify({ code: err.code, request_id: err.requestId, ...err.details }, null, 2),
+        );
       invalidate();
     } finally {
       setCreating(false);
@@ -229,6 +246,13 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
         setQr({ sessionId: c.id, title: `${t("Reconectar")} ${channelLabel(c, t)}` });
       } catch (err) {
         toast.error(errMsg(err, "Não foi possível reconectar.", t));
+        // A tentativa suave pode falhar porque a autorização WhatsApp morreu.
+        // Sem abrir o diálogo, a ação "Gerar novo QR" ficava inacessível: o
+        // usuário recebia apenas o alerta e voltava para o mesmo botão.
+        if (err instanceof ApiError && err.code === "waha_error") {
+          invalidate();
+          setQr({ sessionId: c.id, title: `${t("Reconectar")} ${channelLabel(c, t)}` });
+        }
       } finally {
         setBusyId(null);
       }
@@ -283,7 +307,11 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
               {t("Atualizar saúde")}
             </Button>
           )}
-          <Button size="sm" disabled={creating || !wahaConfigured} onClick={() => setConnectOptionsOpen(true)}>
+          <Button
+            size="sm"
+            disabled={creating || !wahaConfigured}
+            onClick={() => setConnectOptionsOpen(true)}
+          >
             {creating ? (
               <CircleNotch size={14} className="animate-spin" aria-hidden />
             ) : (
@@ -295,7 +323,9 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
       </div>
 
       <p className="text-sm text-muted-foreground">
-        {t("Novos canais começam em modo de teste, sem respostas automáticas até você autorizar números ou liberar o público.")}
+        {t(
+          "Novos canais começam em modo de teste, sem respostas automáticas até você autorizar números ou liberar o público.",
+        )}
       </p>
 
       {list.length > 0 ? (
@@ -323,11 +353,25 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
           }
         />
       ) : null}
-      {connectionDetail && <details className="rounded-md border p-3 text-sm"><summary>{t("Detalhes para suporte")}</summary><pre className="mt-2 whitespace-pre-wrap break-words">{connectionDetail}</pre><Button variant="outline" size="sm" onClick={async () => {
-        if (await copyToClipboard(connectionDetail)) toast.success(t("Copiado!"));
-        else toast.error(t("Não foi possível copiar. Selecione e copie manualmente."));
-      }}>{t("Copiar detalhes")}</Button></details>}
-      <Link href="/app/settings/atendimento" className="text-sm underline">{t("Configurar responsáveis por número")}</Link>
+      {connectionDetail && (
+        <details className="rounded-md border p-3 text-sm">
+          <summary>{t("Detalhes para suporte")}</summary>
+          <pre className="mt-2 break-words whitespace-pre-wrap">{connectionDetail}</pre>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={async () => {
+              if (await copyToClipboard(connectionDetail)) toast.success(t("Copiado!"));
+              else toast.error(t("Não foi possível copiar. Selecione e copie manualmente."));
+            }}
+          >
+            {t("Copiar detalhes")}
+          </Button>
+        </details>
+      )}
+      <Link href="/app/settings/atendimento" className="text-sm underline">
+        {t("Configurar responsáveis por número")}
+      </Link>
       {!wahaConfigured && (
         <div className="rounded-md border border-warning bg-warning-bg p-4 text-sm text-warning-fg">
           <p className="font-medium">{t("O serviço do WhatsApp não está configurado.")}</p>
@@ -425,7 +469,17 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
                 </p>
                 <ChannelAiAccess channelId={c.id} />
                 {c.provider === "waha" && <ChannelHistorico channelId={c.id} status={c.status} />}
-                <p className="text-xs text-muted-foreground">{t(!policy ? "Consulte os responsáveis em Atendimento." : policy.mode === "legacy_unconfigured" ? "Usa todos os atendentes elegíveis da organização." : policy.mode === "restricted_empty" ? "Ninguém configurado — as conversas ficarão na fila." : "Somente as pessoas selecionadas recebem este número.")}</p>
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    !policy
+                      ? "Consulte os responsáveis em Atendimento."
+                      : policy.mode === "legacy_unconfigured"
+                        ? "Usa todos os atendentes elegíveis da organização."
+                        : policy.mode === "restricted_empty"
+                          ? "Ninguém configurado — as conversas ficarão na fila."
+                          : "Somente as pessoas selecionadas recebem este número.",
+                  )}
+                </p>
                 <div className="mt-auto flex flex-wrap gap-2">
                   {/* Some no canal oficial em vez de aparecer desabilitado: não é
                       indisponibilidade passageira (como o Excluir sem o serviço no
@@ -450,8 +504,8 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
                     <ShieldCheck size={14} aria-hidden />
                     {t("Proteção de envio")}
                   </Button>
-                  {capabilitiesOf((c.provider ?? DEFAULT_CHANNEL_PROVIDER) as ChannelProvider).groups !==
-                    "none" && (
+                  {capabilitiesOf((c.provider ?? DEFAULT_CHANNEL_PROVIDER) as ChannelProvider)
+                    .groups !== "none" && (
                     <Button variant="outline" size="sm" onClick={() => setGruposId(c.id)}>
                       <UsersThree size={14} aria-hidden />
                       {t("Grupos")}
@@ -488,12 +542,17 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
         />
       )}
 
-      <Dialog open={connectOptionsOpen} onOpenChange={(open) => !creating && setConnectOptionsOpen(open)}>
+      <Dialog
+        open={connectOptionsOpen}
+        onOpenChange={(open) => !creating && setConnectOptionsOpen(open)}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t("Conectar novo WhatsApp")}</DialogTitle>
             <DialogDescription>
-              {t("Escolha se o WAHA deve armazenar o histórico antes de parear o número. Essa opção não recupera mensagens antigas se for ligada depois.")}
+              {t(
+                "Escolha se o WAHA deve armazenar o histórico antes de parear o número. Essa opção não recupera mensagens antigas se for ligada depois.",
+              )}
             </DialogDescription>
           </DialogHeader>
           <label className="flex items-start gap-3 rounded-md border p-3 text-sm">
@@ -505,16 +564,30 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
               disabled={creating}
             />
             <span>
-              <span className="font-medium">{t("Guardar histórico para poder importar depois")}</span>
+              <span className="font-medium">
+                {t("Guardar histórico para poder importar depois")}
+              </span>
               <span className="mt-1 block text-xs text-muted-foreground">
-                {t("O armazenamento começa no primeiro pareamento. A importação é iniciada separadamente em cada conexão.")}
+                {t(
+                  "O armazenamento começa no primeiro pareamento. A importação é iniciada separadamente em cada conexão.",
+                )}
               </span>
             </span>
           </label>
           <DialogFooter>
-            <Button variant="outline" disabled={creating} onClick={() => setConnectOptionsOpen(false)}>{t("Cancelar")}</Button>
+            <Button
+              variant="outline"
+              disabled={creating}
+              onClick={() => setConnectOptionsOpen(false)}
+            >
+              {t("Cancelar")}
+            </Button>
             <Button disabled={creating || !wahaConfigured} onClick={() => void handleConnectNew()}>
-              {creating ? <CircleNotch size={14} className="animate-spin" aria-hidden /> : <Plus size={14} aria-hidden />}
+              {creating ? (
+                <CircleNotch size={14} className="animate-spin" aria-hidden />
+              ) : (
+                <Plus size={14} aria-hidden />
+              )}
               {t("Continuar para parear")}
             </Button>
           </DialogFooter>
@@ -594,8 +667,7 @@ export function frasesDoImpacto(
 
   const frases: string[] = [];
   if (noInbox) frases.push(`${t("Continua no inbox:")} ${noInbox}.`);
-  if (semNumero)
-    frases.push(`${t("Fica salvo, mas sem número — para de atender:")} ${semNumero}.`);
+  if (semNumero) frases.push(`${t("Fica salvo, mas sem número — para de atender:")} ${semNumero}.`);
   // Sobra o caso em que só há registro interno (auditoria de envio): nada a
   // listar, mas o canal continua sendo arquivado, e prometer "não tem nada
   // ligado" seria falso.
@@ -718,7 +790,7 @@ function ExcluirCanalDialog({
   );
 }
 
-function QrDialog({
+export function QrDialog({
   sessionId,
   title,
   wahaConfigured,
@@ -737,10 +809,44 @@ function QrDialog({
   const [status, setStatus] = useState<string>("STARTING");
   const [tick, setTick] = useState(0);
   const [pairing, setPairing] = useState(false);
+  const [qrLoadError, setQrLoadError] = useState(false);
+  const [statusCheckError, setStatusCheckError] = useState(false);
+  const [statusTimedOut, setStatusTimedOut] = useState(false);
+  const [statusRetry, setStatusRetry] = useState(0);
+  const [forcePairConfirmationOpen, setForcePairConfirmationOpen] = useState(false);
+  const statusStartedAt = useRef(0);
+  const failedStatusChecks = useRef(0);
   const done = useRef(false);
+
+  const forcePairAfterConfirmation = async () => {
+    setPairing(true);
+    try {
+      await onForcePair(sessionId);
+      statusStartedAt.current = Date.now();
+      failedStatusChecks.current = 0;
+      setStatusCheckError(false);
+      setStatusTimedOut(false);
+      setQrLoadError(false);
+      setStatus("STARTING");
+      setStatusRetry((value) => value + 1);
+    } catch (err) {
+      toast.error(errMsg(err, "Não foi possível gerar um novo QR.", t));
+    } finally {
+      setPairing(false);
+    }
+  };
+
+  const retryStatusCheck = () => {
+    statusStartedAt.current = Date.now();
+    failedStatusChecks.current = 0;
+    setStatusCheckError(false);
+    setStatusTimedOut(false);
+    setStatusRetry((value) => value + 1);
+  };
 
   useEffect(() => {
     if (!wahaConfigured) return;
+    statusStartedAt.current = Date.now();
     let cancelled = false;
     const poll = async () => {
       try {
@@ -748,14 +854,24 @@ function QrDialog({
           `/api/v1/channel-sessions/${sessionId}`,
         );
         if (cancelled) return;
+        failedStatusChecks.current = 0;
+        setStatusCheckError(false);
         const s = res.data.status;
         setStatus(s);
+        if (s === "STARTING" && Date.now() - statusStartedAt.current >= 30_000) {
+          setStatusTimedOut(true);
+        } else if (s !== "STARTING") {
+          setStatusTimedOut(false);
+        }
         if (s === "WORKING" && !done.current) {
           done.current = true;
           onConnected();
         }
       } catch {
-        // erro transitório de rede — o próximo tick tenta de novo
+        if (cancelled) return;
+        failedStatusChecks.current += 1;
+        if (failedStatusChecks.current >= 2) setStatusCheckError(true);
+        if (Date.now() - statusStartedAt.current >= 30_000) setStatusTimedOut(true);
       }
     };
     void poll();
@@ -764,7 +880,7 @@ function QrDialog({
       cancelled = true;
       clearInterval(iv);
     };
-  }, [sessionId, wahaConfigured, onConnected]);
+  }, [sessionId, wahaConfigured, onConnected, statusRetry]);
 
   // O QR do WhatsApp EXPIRA — medido no WAHA, a imagem muda a cada ~20s. Carregar
   // uma vez só (o que esta tela fazia) deixava um código morto na tela: quem
@@ -780,30 +896,46 @@ function QrDialog({
     return () => clearInterval(iv);
   }, [status]);
 
+  const qrContent = qrLoadError ? (
+    <div className="flex flex-col items-center gap-2 text-center">
+      <p role="alert" className="text-sm text-error-fg">
+        {t("Não foi possível carregar o QR do WAHA. Verifique o serviço e tente novamente.")}
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setQrLoadError(false);
+          setTick((value) => value + 1);
+        }}
+      >
+        {t("Carregar QR novamente")}
+      </Button>
+    </div>
+  ) : (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={`/api/v1/channel-sessions/${sessionId}/qr?t=${tick}`}
+      alt={t("QR Code para conectar WhatsApp")}
+      className="h-64 w-64 rounded-md border bg-white p-2"
+      onError={() => setQrLoadError(true)}
+      onLoad={() => setQrLoadError(false)}
+    />
+  );
+
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            {t(
-              "Escolha QR Code ou código de pareamento e confirme no WhatsApp do celular.",
-            )}
+            {t("Escolha QR Code ou código de pareamento e confirme no WhatsApp do celular.")}
           </DialogDescription>
         </DialogHeader>
         <div className="flex min-h-[16rem] flex-col items-center justify-center gap-3 py-2">
           {status === "SCAN_QR_CODE" ? (
-            <PairingOptions key={sessionId} sessionId={sessionId} qr={
-            // Sem `key={tick}`: trocar só o src reaproveita o mesmo <img>, e o
-            // browser segura o frame anterior até decodificar o novo. Remontar o
-            // elemento a cada refresh é o que causaria o flash branco.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={`/api/v1/channel-sessions/${sessionId}/qr?t=${tick}`}
-              alt={t("QR Code para conectar WhatsApp")}
-              className="h-64 w-64 rounded-md border bg-white p-2"
-            />
-            } />
+            <PairingOptions key={sessionId} sessionId={sessionId} qr={qrContent} />
           ) : status === "WORKING" ? (
             <div className="flex flex-col items-center gap-2 text-sm font-medium text-success-fg">
               <CheckCircle size={28} weight="fill" aria-hidden />
@@ -824,17 +956,7 @@ function QrDialog({
               <Button
                 size="sm"
                 disabled={pairing}
-                onClick={async () => {
-                  setPairing(true);
-                  try {
-                    await onForcePair(sessionId);
-                    setStatus("STARTING");
-                  } catch (err) {
-                    toast.error(errMsg(err, "Não foi possível gerar um novo QR.", t));
-                  } finally {
-                    setPairing(false);
-                  }
-                }}
+                onClick={() => setForcePairConfirmationOpen(true)}
               >
                 {pairing ? (
                   <CircleNotch size={14} className="animate-spin" aria-hidden />
@@ -844,6 +966,40 @@ function QrDialog({
                 {t("Gerar novo QR")}
               </Button>
             </div>
+          ) : statusCheckError || !wahaConfigured ? (
+            <div className="flex max-w-sm flex-col items-center gap-3 text-center">
+              <Warning size={24} aria-hidden className="text-warning-fg" />
+              <p role="alert" className="text-sm text-error-fg">
+                {t(
+                  "Não foi possível consultar o WAHA. Confira se o serviço está ativo e tente novamente.",
+                )}
+              </p>
+              <Button type="button" variant="outline" size="sm" onClick={retryStatusCheck}>
+                {t("Verificar novamente")}
+              </Button>
+            </div>
+          ) : statusTimedOut && status === "STARTING" ? (
+            <div className="flex max-w-sm flex-col items-center gap-3 text-center">
+              <Warning size={24} aria-hidden className="text-warning-fg" />
+              <p role="alert" className="text-sm text-error-fg">
+                {t(
+                  "O WAHA está preparando esta sessão há mais de 30 segundos. Verifique novamente ou gere um novo QR.",
+                )}
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={retryStatusCheck}>
+                  {t("Verificar novamente")}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={pairing}
+                  onClick={() => setForcePairConfirmationOpen(true)}
+                >
+                  {t("Gerar novo QR")}
+                </Button>
+              </div>
+            </div>
           ) : (
             <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
               <CircleNotch size={28} className="animate-spin" aria-hidden />
@@ -852,6 +1008,31 @@ function QrDialog({
           )}
         </div>
       </DialogContent>
+      <AlertDialog open={forcePairConfirmationOpen} onOpenChange={setForcePairConfirmationOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("Confirmar novo pareamento")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t(
+                "Gerar um novo QR encerra a autorização salva desta sessão no WAHA. Você precisará escanear o novo QR pelo WhatsApp do celular. O histórico do Clientix será mantido.",
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pairing}>{t("Cancelar")}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={pairing}
+              onClick={(event) => {
+                event.preventDefault();
+                setForcePairConfirmationOpen(false);
+                void forcePairAfterConfirmation();
+              }}
+            >
+              {t("Desconectar e gerar QR")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }

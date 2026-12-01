@@ -104,6 +104,8 @@ export const telegramUserAdapter: ChannelAdapter = {
         to,
         mediaUrl: envelope.media.url,
         caption: envelope.media.caption ?? null,
+        mime: envelope.media.mime,
+        filename: envelope.media.filename,
         mediaType: "image",
       });
       return { externalId: `${to}:${res.messageId}` };
@@ -114,6 +116,8 @@ export const telegramUserAdapter: ChannelAdapter = {
         to,
         mediaUrl: envelope.media.url,
         caption: envelope.media.caption ?? null,
+        mime: envelope.media.mime,
+        filename: envelope.media.filename,
         mediaType: "audio",
       });
       return { externalId: `${to}:${res.messageId}` };
@@ -124,6 +128,8 @@ export const telegramUserAdapter: ChannelAdapter = {
         to,
         mediaUrl: envelope.media.url,
         caption: envelope.media.caption ?? null,
+        mime: envelope.media.mime,
+        filename: envelope.media.filename,
         mediaType: "document",
       });
       return { externalId: `tgu:${to}:${res.messageId}` };
@@ -142,6 +148,8 @@ export const telegramUserAdapter: ChannelAdapter = {
         to,
         mediaUrl: envelope.media.url,
         caption: envelope.media.caption ?? null,
+        mime: envelope.media.mime,
+        filename: envelope.media.filename,
         mediaType: "video",
       });
       return { externalId: `${to}:${res.messageId}` };

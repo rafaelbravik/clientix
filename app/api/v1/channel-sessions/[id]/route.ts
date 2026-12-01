@@ -179,15 +179,17 @@ export async function GET(
     req.nextUrl.searchParams.get("impact") === "1"
       ? await loadDeletionImpact(activeOrg.orgId, id)
       : null;
-  const comImpacto = <T extends object>(corpo: T): T & { deletion_impact?: ChannelDeletionImpact } =>
+  const comImpacto = <T extends object>(
+    corpo: T,
+  ): T & { deletion_impact?: ChannelDeletionImpact } =>
     impact ? { ...corpo, deletion_impact: impact } : corpo;
 
-  if (isSupportReadonly(user.support)) return ok(comImpacto({ ...session, waha_configured: false }), { requestId });
+  if (isSupportReadonly(user.support))
+    return ok(comImpacto({ ...session, waha_configured: false }), { requestId });
   const waha = getWahaClient();
   // Canal oficial não tem sessão no transporte para consultar — `waha_session_name`
   // é NULL nele por CHECK, e perguntar assim mesmo pediria `/api/sessions/null`.
-  const nomeSessao =
-    session.provider === CHANNEL_PROVIDER_WAHA ? session.waha_session_name : null;
+  const nomeSessao = session.provider === CHANNEL_PROVIDER_WAHA ? session.waha_session_name : null;
   if (!waha || !nomeSessao) {
     // Nada a checar ao vivo (transporte fora do ar, ou canal que não vive nele):
     // devolve o que está no DB, sinalizando que o estado não foi confirmado agora.
@@ -209,7 +211,12 @@ export async function GET(
       gravado: phoneNumber,
     });
   } catch {
-    return fail("connection_status_failed", "Não foi possível conferir a conexão. Tente novamente.", 502, { requestId });
+    return fail(
+      "connection_status_failed",
+      "Não foi possível conferir a conexão. Tente novamente.",
+      502,
+      { requestId },
+    );
   }
 
   // Sincroniza o DB: sempre carimba o health check; atualiza status/telefone só se válido.
@@ -323,18 +330,63 @@ export async function DELETE(
   if (!authz.ok) return authz.response;
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
   const { user, org: activeOrg } = authz;
-  if (await mfaEmDivida()) return fail("mfa_required", "Confirme a verificação em duas etapas.", 403, { requestId });
+  if (await mfaEmDivida())
+    return fail("mfa_required", "Confirme a verificação em duas etapas.", 403, { requestId });
 
   const supabase = await createClient();
-  const { data: session } = await supabase
+  // Campos de credencial não entram nesta consulta sob RLS. Em particular,
+  // `authenticated` não tem SELECT em `meta_token_encrypted`; pedir essa coluna
+  // junto do canal fazia o PostgREST devolver `data: null` com erro de permissão,
+  // que o código anterior confundia com canal inexistente.
+  const { data: session, error: sessionError } = await supabase
     .from("channel_sessions")
-    .select(
-      "id, provider, waha_session_name, display_name, phone_number, meta_phone_number_id, meta_token_encrypted",
-    )
+    .select("id, provider, waha_session_name, display_name, phone_number")
     .eq("organization_id", activeOrg.orgId)
     .eq("id", id)
     .maybeSingle();
+  if (sessionError) {
+    logger.error("Falha ao consultar canal para exclusão", {
+      request_id: requestId,
+      organization_id: activeOrg.orgId,
+      error_code: sessionError.code ?? "unknown",
+    });
+    return fail(
+      "internal_error",
+      t("Não foi possível consultar o canal para exclusão. Tente novamente."),
+      500,
+      { requestId },
+    );
+  }
   if (!session) return fail("not_found", t("Canal não encontrado."), 404, { requestId });
+
+  let metaPhoneNumberId: string | null = null;
+  let metaTokenEncrypted: string | null = null;
+  if (session.provider !== CHANNEL_PROVIDER_WAHA) {
+    // A credencial cifrada só é lida no servidor, depois do requireRole(admin),
+    // e sempre com o organization_id confiável resolvido pela sessão.
+    const { data: credentials, error: credentialsError } = await createAdminClient()
+      .from("channel_sessions")
+      .select("meta_phone_number_id, meta_token_encrypted")
+      .eq("organization_id", activeOrg.orgId)
+      .eq("id", id)
+      .maybeSingle();
+    if (credentialsError) {
+      logger.error("Falha ao consultar credenciais do canal para exclusão", {
+        request_id: requestId,
+        organization_id: activeOrg.orgId,
+        error_code: credentialsError.code ?? "unknown",
+      });
+      return fail(
+        "internal_error",
+        t("Não foi possível consultar o canal para exclusão. Tente novamente."),
+        500,
+        { requestId },
+      );
+    }
+    if (!credentials) return fail("not_found", t("Canal não encontrado."), 404, { requestId });
+    metaPhoneNumberId = credentials.meta_phone_number_id;
+    metaTokenEncrypted = credentials.meta_token_encrypted;
+  }
 
   const impact = await loadDeletionImpact(activeOrg.orgId, id);
   const arquivar = impact.outcome === "archive";
@@ -358,19 +410,36 @@ export async function DELETE(
     if (!waha) {
       return fail(
         "waha_not_configured",
-        t("O WhatsApp (WAHA) não está configurado neste ambiente (faltam WAHA_API_BASE_URL e/ou WAHA_API_KEY) — sem ele o número não pode ser desconectado do aparelho."),
+        t(
+          "O WhatsApp (WAHA) não está configurado neste ambiente (faltam WAHA_API_BASE_URL e/ou WAHA_API_KEY) — sem ele o número não pode ser desconectado do aparelho.",
+        ),
         503,
         { requestId },
       );
     }
     try {
       await assertWahaConnectionIdle(createAdminClient(), activeOrg.orgId, id);
-      await waha.logoutSession(session.waha_session_name as string);
+      // DELETE no WAHA já para a sessão e remove autenticação, configuração e
+      // dados. Fazer logout antes era redundante e podia deixar o canal local
+      // intacto se o segundo pedido falhasse depois do logout.
       await waha.deleteSession(session.waha_session_name as string);
     } catch (err) {
-      if (err instanceof ChannelConnectionError) return fail(err.code, "Uma conexão está em andamento. Aguarde e tente novamente.", err.status, { requestId });
-      await supabase.from("channel_sessions").update({ status: "FAILED", status_reason: "connection_repair_required", last_status_change_at: now })
-        .eq("organization_id", activeOrg.orgId).eq("id", id);
+      if (err instanceof ChannelConnectionError)
+        return fail(
+          err.code,
+          "Uma conexão está em andamento. Aguarde e tente novamente.",
+          err.status,
+          { requestId },
+        );
+      await supabase
+        .from("channel_sessions")
+        .update({
+          status: "FAILED",
+          status_reason: "connection_repair_required",
+          last_status_change_at: now,
+        })
+        .eq("organization_id", activeOrg.orgId)
+        .eq("id", id);
       return fail("waha_error", wahaFriendlyError(err), 502, { requestId });
     }
   } else {
@@ -397,12 +466,9 @@ export async function DELETE(
     // A inscrição na WABA (`subscribed_apps`) NÃO entra aqui de propósito: ela é
     // por WABA, compartilhada com os outros números — inclusive de outra
     // organização desta instalação — e desfazê-la apagaria o webhook deles.
-    if (session.meta_token_encrypted && session.meta_phone_number_id) {
+    if (metaTokenEncrypted && metaPhoneNumberId) {
       try {
-        const token = await decryptWebhookSecret(
-          createAdminClient(),
-          session.meta_token_encrypted,
-        );
+        const token = await decryptWebhookSecret(createAdminClient(), metaTokenEncrypted);
         if (!token) {
           // Credencial ilegível (cifra de outro ambiente, por exemplo): sem token
           // não há como falar com a Meta pela linha. Fica registrado que o override
@@ -413,12 +479,12 @@ export async function DELETE(
               requestId,
               channel_session_id: id,
               organization_id: activeOrg.orgId,
-              phone_number_id: session.meta_phone_number_id,
+              phone_number_id: metaPhoneNumberId,
             },
           );
         } else {
           const desfecho = await desfazerWebhookDoNumero({
-            phoneNumberId: session.meta_phone_number_id,
+            phoneNumberId: metaPhoneNumberId,
             token,
           });
           if (desfecho.ok) {
@@ -429,7 +495,7 @@ export async function DELETE(
               requestId,
               channel_session_id: id,
               organization_id: activeOrg.orgId,
-              phone_number_id: session.meta_phone_number_id,
+              phone_number_id: metaPhoneNumberId,
               etapa: desfecho.etapa,
               motivo: desfecho.motivo,
             });
