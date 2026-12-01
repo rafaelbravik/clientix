@@ -90,19 +90,41 @@ export async function GET(
     return new NextResponse(null, { status: 503 });
   }
 
-  const upstream = await fetch(
-    `${baseUrl}/api/${encodeURIComponent(session.waha_session_name)}/auth/qr?format=image`,
-    { headers: { "X-Api-Key": apiKey }, cache: "no-store" },
-  );
-  if (!upstream.ok) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5_000);
+  let upstream: Response;
+  let buf: ArrayBuffer;
+  try {
+    upstream = await fetch(
+      `${baseUrl}/api/${encodeURIComponent(session.waha_session_name)}/auth/qr?format=image`,
+      {
+        headers: { "X-Api-Key": apiKey, Accept: "image/png" },
+        cache: "no-store",
+        redirect: "error",
+        signal: controller.signal,
+      },
+    );
+    if (!upstream.ok) {
+      await upstream.body?.cancel().catch(() => undefined);
+      return new NextResponse(null, {
+        status: upstream.status,
+        headers: { "x-waha-status": String(upstream.status) },
+      });
+    }
+    // Keep the deadline active through the body read: fetch resolves as soon as
+    // headers arrive, but a stalled image stream must not leave the dialog
+    // loading forever.
+    buf = await upstream.arrayBuffer();
+  } catch {
     return new NextResponse(null, {
-      status: upstream.status,
-      headers: { "x-waha-status": String(upstream.status) },
+      status: 502,
+      headers: { "x-waha-status": controller.signal.aborted ? "timeout" : "unreachable" },
     });
+  } finally {
+    clearTimeout(timeout);
   }
 
   const ct = upstream.headers.get("content-type") ?? "image/png";
-  const buf = await upstream.arrayBuffer();
   return new NextResponse(buf, {
     status: 200,
     headers: { "content-type": ct, "cache-control": "no-store, max-age=0" },

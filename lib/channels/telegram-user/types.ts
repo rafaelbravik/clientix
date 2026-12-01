@@ -57,6 +57,8 @@ export interface TelegramUserSendMediaParams {
   to: string;
   mediaUrl: string;
   caption?: string | null;
+  mime?: string | null;
+  filename?: string | null;
   mediaType: "image" | "audio" | "document" | "video";
 }
 

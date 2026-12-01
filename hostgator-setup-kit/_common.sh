@@ -37,23 +37,21 @@ arquitetura_suportada_pelo_kit() {
 
 # WAHA publica NOWEB em tags distintas por arquitetura. O instalador grava
 # essa referência no .env; `enter_project` também cobre um .env antigo sem a
-# variável. A tag é fixa e corresponde à mesma versão funcional em ambas.
+# variável. O WAHA busca a revisão atual do WhatsApp Web na inicialização.
 imagem_waha_padrao_para_host() {
   case "$(uname -m 2>/dev/null || true)" in
-    aarch64|arm64) printf '%s' 'devlikeapro/waha:noweb-arm-2026.7.2' ;;
-    *)             printf '%s' 'devlikeapro/waha:latest-2026.7.2' ;;
+    aarch64|arm64) printf '%s' 'devlikeapro/waha:noweb-arm-2026.8.2' ;;
+    *)             printf '%s' 'devlikeapro/waha:latest-2026.8.2' ;;
   esac
 }
 
-# Quem já roda em ARM (#1266) tem no .env o WAHA que o install.sh antigo
-# gravava — `devlikeapro/waha` e, desde 13/08/2026, `latest-2026.7.2` —, e os
-# dois índices só têm linux/amd64. Troca SÓ esses valores conhecidos (e o vazio,
-# em que o default do compose seria o amd64); qualquer outra escolha do
-# operador, WAHA Plus inclusive, fica intacta. Pura no argumento, como a de cima.
-waha_amd64_conhecido_em_arm() {  # waha_amd64_conhecido_em_arm <arquitetura> <WAHA_IMAGE do .env> → 0 = trocar
-  case "${1:-}" in aarch64|arm64) ;; *) return 1 ;; esac
-  case "${2:-}" in
-    ""|devlikeapro/waha|devlikeapro/waha:latest|devlikeapro/waha:latest-2026.7.2) return 0 ;;
+# Atualiza apenas as tags oficiais que o próprio instalador já gravou. Quem
+# escolheu imagem customizada, WAHA Plus inclusive, conserva essa escolha.
+waha_pin_oficial_conhecido() {  # waha_pin_oficial_conhecido <WAHA_IMAGE do .env> → 0 = pin gerenciado pelo kit
+  case "${1:-}" in
+    ""|devlikeapro/waha|devlikeapro/waha:latest|\
+    devlikeapro/waha:latest-2026.7.2|devlikeapro/waha:noweb-arm-2026.7.2|\
+    devlikeapro/waha:latest-2026.8.2|devlikeapro/waha:noweb-arm-2026.8.2) return 0 ;;
   esac
   return 1
 }
@@ -1665,18 +1663,22 @@ gravar_imagens() {
   # não no `stable` móvel do default do compose.
   set_env_var "$envfile" VOICE_AGENT_IMAGE       "${IMG_VOICE_AGENT}:${versao}"
   set_env_var "$envfile" VOICE_AGENT_PULL_POLICY "$politica"
-  # O WAHA de quem já roda em ARM mora AQUI, e não numa linha do update.sh: é
-  # esta função que o update.sh ANTIGO chama depois de reler o kit, então é
-  # assim que a troca chega já na atualização que a traz. O export vale porque
-  # o compose prefere a variável do ambiente (que o enter_project exportou com o
-  # valor velho) à do .env.
+  # O WAHA mora AQUI, e não numa linha do update.sh: é esta função que a
+  # atualização chama depois de reler o kit. Pins oficiais antigos avançam
+  # para o pin da arquitetura atual; escolhas customizadas não são alteradas.
+  # O export substitui o valor antigo que enter_project carregou, pois o Compose
+  # prioriza o ambiente ao .env.
   local waha_atual
   waha_atual="$(sed -n 's/^WAHA_IMAGE=//p' "$envfile" 2>/dev/null | tail -1 | tr -d "\"'")"
-  if waha_amd64_conhecido_em_arm "$(uname -m 2>/dev/null || true)" "$waha_atual"; then
-    WAHA_IMAGE="$(imagem_waha_padrao_para_host)"
-    export WAHA_IMAGE
-    set_env_var "$envfile" WAHA_IMAGE "$WAHA_IMAGE"
-    c_ylw "$(t "  (WAHA trocado para a variante oficial ARM64: {1})" "$WAHA_IMAGE")"
+  if waha_pin_oficial_conhecido "$waha_atual"; then
+    local waha_padrao
+    waha_padrao="$(imagem_waha_padrao_para_host)"
+    if [ "$waha_atual" != "$waha_padrao" ]; then
+      WAHA_IMAGE="$waha_padrao"
+      export WAHA_IMAGE
+      set_env_var "$envfile" WAHA_IMAGE "$WAHA_IMAGE"
+      c_ylw "$(t "  (WAHA atualizado para a versão pinada desta arquitetura: {1})" "$WAHA_IMAGE")"
+    fi
   fi
 }
 

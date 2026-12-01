@@ -1,8 +1,12 @@
 import { Api, TelegramClient, utils } from "teleproto";
 import { StringSession } from "teleproto/sessions";
+import { CustomFile } from "teleproto/client/uploads";
+import { basename } from "node:path";
 
 import { exigeSenhaDeDuasEtapas } from "./auth-errors";
 import type { TelegramUserCredentials } from "./credentials";
+import { env } from "@/lib/env";
+import { assertUrlDeMidiaSegura } from "@/lib/messaging/media/url-de-midia-externa";
 import type {
   TelegramUserCheckPasswordParams,
   TelegramUserFloodError,
@@ -16,7 +20,7 @@ import type {
   TelegramUserSignInParams,
   TelegramUserSignInResult,
 } from "./types";
-import { MAX_MEDIA_BYTES } from "@/lib/messaging/media/types";
+import { extFromMime, MAX_MEDIA_BYTES } from "@/lib/messaging/media/types";
 
 const CONNECTION_OPTIONS = {
   connectionRetries: 3,
@@ -136,6 +140,86 @@ export async function telegramUserGetOutboxReadStates(
 
 function messageResult(message: Api.Message): TelegramUserMessageResult {
   return { messageId: String(message.id), date: message.date };
+}
+
+/** Só o Storage assinado desta instalação pode ser baixado pelo processo local. */
+function isSignedClientixMedia(url: URL): boolean {
+  try {
+    const storage = new URL(env.NEXT_PUBLIC_SUPABASE_URL);
+    return (
+      url.origin === storage.origin &&
+      url.pathname.startsWith("/storage/v1/object/sign/whatsapp-media/")
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function downloadSignedClientixMedia(url: URL): Promise<Buffer> {
+  await assertUrlDeMidiaSegura(url.toString());
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30_000);
+  try {
+    const response = await fetch(url, {
+      cache: "no-store",
+      redirect: "error",
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error(`telegram_media_download_failed:${response.status}`);
+
+    const declaredSize = Number(response.headers.get("content-length"));
+    if (Number.isFinite(declaredSize) && declaredSize > MAX_MEDIA_BYTES) {
+      throw new Error("telegram_media_too_large");
+    }
+    if (!response.body) throw new Error("telegram_media_empty");
+
+    const reader = response.body.getReader();
+    const chunks: Buffer[] = [];
+    let size = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      size += value.byteLength;
+      if (size > MAX_MEDIA_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error("telegram_media_too_large");
+      }
+      chunks.push(Buffer.from(value));
+    }
+    if (size === 0) throw new Error("telegram_media_empty");
+    return Buffer.concat(chunks, size);
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error("telegram_media_download_timeout");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function fileNameForTelegram(input: {
+  url: URL;
+  filename?: string | null;
+  mime?: string | null;
+}): string {
+  const mime = input.mime?.split(";")[0]?.trim().toLowerCase() || "application/octet-stream";
+  let name = input.filename?.trim() || "";
+  if (!name) {
+    try {
+      name = decodeURIComponent(input.url.pathname.split("/").at(-1) ?? "");
+    } catch {
+      name = "";
+    }
+  }
+  name = basename(name.replace(/\\/g, "/"))
+    .replace(/[\u0000-\u001f:*?"<>|]/g, "_")
+    .trim()
+    .slice(0, 180);
+  if (!name) name = `arquivo.${extFromMime(mime)}`;
+  if (!name.includes(".") && extFromMime(mime) !== "bin") {
+    name = `${name}.${extFromMime(mime)}`;
+  }
+  return name;
 }
 
 export async function telegramUserSendCode(
@@ -258,13 +342,29 @@ export async function telegramUserSendMedia(
     } catch {
       throw new Error("telegram_media_url_invalid");
     }
-    if (mediaUrl.protocol !== "https:" || mediaUrl.username || mediaUrl.password) {
+    const signedClientixMedia = isSignedClientixMedia(mediaUrl);
+    if (
+      (mediaUrl.protocol !== "https:" && !(mediaUrl.protocol === "http:" && signedClientixMedia)) ||
+      mediaUrl.username ||
+      mediaUrl.password
+    ) {
       throw new Error("telegram_media_url_invalid");
     }
 
     try {
+      const mime = params.mime?.split(";")[0]?.trim().toLowerCase() || undefined;
+      const bytes = signedClientixMedia ? await downloadSignedClientixMedia(mediaUrl) : null;
+      const file = bytes
+        ? new CustomFile(
+            fileNameForTelegram({ url: mediaUrl, filename: params.filename, mime }),
+            bytes.byteLength,
+            "",
+            bytes,
+          )
+        : mediaUrl.toString();
       const sent = await client.sendFile(peerFromReference(params.to), {
-        file: mediaUrl.toString(),
+        file,
+        ...(mime ? { mimeType: mime } : {}),
         caption: params.caption ?? undefined,
         forceDocument: params.mediaType === "document",
       });
@@ -305,8 +405,10 @@ export async function telegramUserFetchMedia(
     if (document?.className === "Document" && Number(document.size) > MAX_MEDIA_BYTES) {
       throw new Error("telegram_media_too_large");
     }
-    const mime =
-      document?.className === "Document"
+    const isPdf = content.subarray(0, 4).toString("ascii") === "%PDF";
+    const mime = isPdf
+      ? "application/pdf"
+      : document?.className === "Document"
         ? document.mimeType || "application/octet-stream"
         : message.media.className === "MessageMediaPhoto"
           ? "image/jpeg"

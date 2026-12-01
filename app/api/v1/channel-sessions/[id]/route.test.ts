@@ -78,7 +78,11 @@ interface DbOpts {
   sessions?: Linha[];
   /** Demais tabelas, por nome — é o que a contagem de impacto lê. */
   rows?: Record<string, Linha[]>;
-  readError?: (table: string) => { code?: string; message: string } | null;
+  readError?: (
+    table: string,
+    columns?: string,
+    clientRole?: "user" | "admin",
+  ) => { code?: string; message: string } | null;
   /** Erro do banco na n-ésima escrita (1-based), como o PostgREST devolveria. */
   writeError?: (n: number, table: string) => { code?: string; message: string } | null;
 }
@@ -114,6 +118,7 @@ function makeDb(opts: DbOpts = {}): Registro {
     private inclusoes: Array<[string, unknown[]]> = [];
     private limite: number | undefined;
     private ordenacao: { col: string; ascending: boolean } | undefined;
+    private colunas: string | undefined;
     private head = false;
     private contar = false;
     private single = false;
@@ -122,9 +127,11 @@ function makeDb(opts: DbOpts = {}): Registro {
       private readonly table: string,
       private readonly op: "select" | "update" | "delete",
       private readonly patch: Linha | null = null,
+      private readonly clientRole: "user" | "admin" = "user",
     ) {}
 
-    select(_cols?: string, o?: { count?: string; head?: boolean }): this {
+    select(cols?: string, o?: { count?: string; head?: boolean }): this {
+      this.colunas = cols;
       this.head = o?.head === true;
       this.contar = o?.count !== undefined;
       return this;
@@ -156,17 +163,24 @@ function makeDb(opts: DbOpts = {}): Registro {
 
     private casam(): Linha[] {
       const linhas = tabelas[this.table] ?? [];
-      return linhas.filter((l) => this.filtros.every(([c, v]) => (l[c] ?? null) === v)
-        && this.inclusoes.every(([c, values]) => values.includes(l[c])));
+      return linhas.filter(
+        (l) =>
+          this.filtros.every(([c, v]) => (l[c] ?? null) === v) &&
+          this.inclusoes.every(([c, values]) => values.includes(l[c])),
+      );
     }
 
     private executar(): { data: unknown; error: unknown; count?: number } {
       if (this.op === "select") {
-        const error = opts.readError?.(this.table);
+        const error = opts.readError?.(this.table, this.colunas, this.clientRole);
         if (error) return { data: null, error };
         let achadas = this.casam();
         const order = this.ordenacao;
-        if (order) achadas.sort((a, b) => String(a[order.col]).localeCompare(String(b[order.col])) * (order.ascending ? 1 : -1));
+        if (order)
+          achadas.sort(
+            (a, b) =>
+              String(a[order.col]).localeCompare(String(b[order.col])) * (order.ascending ? 1 : -1),
+          );
         if (this.limite !== undefined) achadas = achadas.slice(0, this.limite);
         if (this.contar) return { data: null, error: null, count: achadas.length };
         if (this.head) return { data: null, error: null };
@@ -194,24 +208,25 @@ function makeDb(opts: DbOpts = {}): Registro {
     }
 
     then<R1 = unknown, R2 = never>(
-      onOk?: ((v: { data: unknown; error: unknown; count?: number }) => R1 | PromiseLike<R1>) | null,
+      onOk?:
+        ((v: { data: unknown; error: unknown; count?: number }) => R1 | PromiseLike<R1>) | null,
       onErr?: ((r: unknown) => R2 | PromiseLike<R2>) | null,
     ): PromiseLike<R1 | R2> {
       return Promise.resolve(this.executar()).then(onOk, onErr);
     }
   }
 
-  const client = {
+  const clientFor = (clientRole: "user" | "admin") => ({
     from: (table: string) => ({
       select: (cols?: string, o?: { count?: string; head?: boolean }) =>
-        new Q(table, "select").select(cols, o),
-      update: (patch: Linha) => new Q(table, "update", patch),
-      delete: () => new Q(table, "delete"),
+        new Q(table, "select", null, clientRole).select(cols, o),
+      update: (patch: Linha) => new Q(table, "update", patch, clientRole),
+      delete: () => new Q(table, "delete", null, clientRole),
     }),
-  };
+  });
 
-  vi.mocked(createClient).mockResolvedValue(client as never);
-  vi.mocked(createAdminClient).mockReturnValue(client as never);
+  vi.mocked(createClient).mockResolvedValue(clientFor("user") as never);
+  vi.mocked(createAdminClient).mockReturnValue(clientFor("admin") as never);
   return registro;
 }
 
@@ -231,7 +246,12 @@ function authOk(): void {
     org: { orgId: ORG, name: "Org", role: "admin" },
   });
   vi.mocked(loadAuthUser).mockResolvedValue(user);
-  vi.mocked(orgAtivaSemPortao).mockResolvedValue({ orgId: ORG, name: "Org", role: "admin", org_status: "active" });
+  vi.mocked(orgAtivaSemPortao).mockResolvedValue({
+    orgId: ORG,
+    name: "Org",
+    role: "admin",
+    org_status: "active",
+  });
 }
 
 /** Transporte do canal pareado por QR, registrando a ordem junto com o banco. */
@@ -243,7 +263,11 @@ function wahaOk(registro: Registro) {
     deleteSession: vi.fn(async () => {
       registro.eventos.push("waha:delete");
     }),
-    getVerifiedSession: vi.fn(async () => ({ name: "org_2222_abc", status: "WORKING", me: { id: "5531999998888@c.us" } })),
+    getVerifiedSession: vi.fn(async () => ({
+      name: "org_2222_abc",
+      status: "WORKING",
+      me: { id: "5531999998888@c.us" },
+    })),
   };
   vi.mocked(getWahaClient).mockReturnValue(cliente as never);
   return cliente;
@@ -297,15 +321,16 @@ describe("DELETE /api/v1/channel-sessions/[id]", () => {
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "channel.deleted" }));
   });
 
-  it("revoga no transporte ANTES de tocar no banco", async () => {
+  it("remove a sessão do WAHA ANTES de tocar no banco", async () => {
     authOk();
     const db = makeDb();
-    wahaOk(db);
+    const waha = wahaOk(db);
     const { DELETE } = await import("./route");
     await DELETE(reqDelete(), ctx());
     // Ordem inversa deixaria sessão órfã ativa no transporte, recebendo webhook
     // de um canal que a UI já não mostra.
-    expect(db.eventos).toEqual(["waha:logout", "waha:delete", "delete:channel_sessions"]);
+    expect(db.eventos).toEqual(["waha:delete", "delete:channel_sessions"]);
+    expect(waha.logoutSession).not.toHaveBeenCalled();
   });
 
   it("canal COM CONVERSAS → arquiva, NÃO apaga, e emite channel.archived", async () => {
@@ -428,18 +453,21 @@ describe("DELETE /api/v1/channel-sessions/[id]", () => {
     expect(audit).not.toHaveBeenCalled();
   });
 
-  it("transporte recusa a revogação → 502, preserva canal e registra FAILED", async () => {
+  it("transporte recusa a exclusão → 502, preserva canal e registra FAILED", async () => {
     authOk();
     const db = makeDb();
     const waha = wahaOk(db);
-    waha.logoutSession.mockRejectedValue(new Error("waha_logout_500"));
+    waha.deleteSession.mockRejectedValue(new Error("waha_delete_500"));
     const { DELETE } = await import("./route");
     expect((await DELETE(reqDelete(), ctx())).status).toBe(502);
-    expect(waha.logoutSession).toHaveBeenCalledWith("org_2222_abc");
-    expect(waha.deleteSession).not.toHaveBeenCalled();
+    expect(waha.logoutSession).not.toHaveBeenCalled();
+    expect(waha.deleteSession).toHaveBeenCalledWith("org_2222_abc");
     expect(db.escritas).toHaveLength(1);
-    expect(db.escritas[0]).toMatchObject({ tipo: "update", table: "channel_sessions",
-      patch: { status: "FAILED", status_reason: "connection_repair_required" } });
+    expect(db.escritas[0]).toMatchObject({
+      tipo: "update",
+      table: "channel_sessions",
+      patch: { status: "FAILED", status_reason: "connection_repair_required" },
+    });
     expect(db.escritas[0]?.patch).not.toHaveProperty("archived_at");
     expect(db.escritas[0]?.filtros).toContainEqual(["organization_id", ORG]);
     expect(audit).not.toHaveBeenCalled();
@@ -447,33 +475,68 @@ describe("DELETE /api/v1/channel-sessions/[id]", () => {
 
   it("lease vigente da mesma org e canal bloqueia exclusão sem efeito", async () => {
     authOk();
-    const db = makeDb({ rows: { channel_connection_requests: [
-      { id: "expired", organization_id: ORG, channel_session_id: CANAL, state: "processing", lease_until: new Date(Date.now() - 60000).toISOString() },
-      { id: "busy", organization_id: ORG, channel_session_id: CANAL, state: "processing", lease_until: new Date(Date.now() + 60000).toISOString() },
-    ] } });
-    const waha = wahaOk(db); const { DELETE } = await import("./route");
+    const db = makeDb({
+      rows: {
+        channel_connection_requests: [
+          {
+            id: "expired",
+            organization_id: ORG,
+            channel_session_id: CANAL,
+            state: "processing",
+            lease_until: new Date(Date.now() - 60000).toISOString(),
+          },
+          {
+            id: "busy",
+            organization_id: ORG,
+            channel_session_id: CANAL,
+            state: "processing",
+            lease_until: new Date(Date.now() + 60000).toISOString(),
+          },
+        ],
+      },
+    });
+    const waha = wahaOk(db);
+    const { DELETE } = await import("./route");
     const res = await DELETE(reqDelete(), ctx());
-    expect(res.status).toBe(409);expect((await res.json()).error.code).toBe("connection_in_progress");
-    expect(db.escritas).toEqual([]);expect(waha.logoutSession).not.toHaveBeenCalled();expect(waha.deleteSession).not.toHaveBeenCalled();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe("connection_in_progress");
+    expect(db.escritas).toEqual([]);
+    expect(waha.logoutSession).not.toHaveBeenCalled();
+    expect(waha.deleteSession).not.toHaveBeenCalled();
   });
 
-  it.each(["other_tenant", "other_channel", "failed", "expired"])("recibo %s não bloqueia a exclusão autorizada", async (scenario) => {
-    authOk();
-    const receipt = { id: "r1", organization_id: scenario === "other_tenant" ? OUTRA_ORG : ORG,
-      channel_session_id: scenario === "other_channel" ? USER : CANAL,
-      state: scenario === "failed" ? "failed" : "processing",
-      lease_until: new Date(Date.now() + (scenario === "expired" ? -60000 : 60000)).toISOString() };
-    const db = makeDb({ rows: { channel_connection_requests: [receipt] } });
-    const waha = wahaOk(db);const { DELETE } = await import("./route");
-    expect((await DELETE(reqDelete(), ctx())).status).toBe(200);
-    expect(waha.logoutSession).toHaveBeenCalledWith("org_2222_abc");expect(waha.deleteSession).toHaveBeenCalledWith("org_2222_abc");
-  });
+  it.each(["other_tenant", "other_channel", "failed", "expired"])(
+    "recibo %s não bloqueia a exclusão autorizada",
+    async (scenario) => {
+      authOk();
+      const receipt = {
+        id: "r1",
+        organization_id: scenario === "other_tenant" ? OUTRA_ORG : ORG,
+        channel_session_id: scenario === "other_channel" ? USER : CANAL,
+        state: scenario === "failed" ? "failed" : "processing",
+        lease_until: new Date(Date.now() + (scenario === "expired" ? -60000 : 60000)).toISOString(),
+      };
+      const db = makeDb({ rows: { channel_connection_requests: [receipt] } });
+      const waha = wahaOk(db);
+      const { DELETE } = await import("./route");
+      expect((await DELETE(reqDelete(), ctx())).status).toBe(200);
+      expect(waha.logoutSession).not.toHaveBeenCalled();
+      expect(waha.deleteSession).toHaveBeenCalledWith("org_2222_abc");
+    },
+  );
 
   it("erro ao consultar reserva retorna503 sem revogar nem escrever", async () => {
-    authOk();const db = makeDb({ readError: (table) => table === "channel_connection_requests" ? { message: "DB unavailable" } : null });
-    const waha = wahaOk(db);const { DELETE } = await import("./route");
+    authOk();
+    const db = makeDb({
+      readError: (table) =>
+        table === "channel_connection_requests" ? { message: "DB unavailable" } : null,
+    });
+    const waha = wahaOk(db);
+    const { DELETE } = await import("./route");
     expect((await DELETE(reqDelete(), ctx())).status).toBe(503);
-    expect(db.escritas).toEqual([]);expect(waha.logoutSession).not.toHaveBeenCalled();expect(waha.deleteSession).not.toHaveBeenCalled();
+    expect(db.escritas).toEqual([]);
+    expect(waha.logoutSession).not.toHaveBeenCalled();
+    expect(waha.deleteSession).not.toHaveBeenCalled();
   });
 
   it("canal de outra organização → 404, nenhuma escrita, nenhuma revogação", async () => {
@@ -484,6 +547,44 @@ describe("DELETE /api/v1/channel-sessions/[id]", () => {
     expect((await DELETE(reqDelete(), ctx())).status).toBe(404);
     expect(db.escritas).toEqual([]);
     expect(waha.logoutSession).not.toHaveBeenCalled();
+  });
+
+  it("acesso negado às colunas da Meta não impede excluir um canal WAHA", async () => {
+    authOk();
+    const db = makeDb({
+      readError: (table, columns) =>
+        table === "channel_sessions" && columns?.includes("meta_token_encrypted")
+          ? { code: "42703", message: "column does not exist" }
+          : null,
+    });
+    const waha = wahaOk(db);
+    const { DELETE } = await import("./route");
+
+    const res = await DELETE(reqDelete(), ctx());
+
+    expect(res.status).toBe(200);
+    expect(waha.deleteSession).toHaveBeenCalledWith("org_2222_abc");
+  });
+
+  it("erro ao consultar o canal retorna 500, não um falso 404", async () => {
+    authOk();
+    const db = makeDb({
+      readError: (table, columns) =>
+        table === "channel_sessions" && columns?.includes("provider")
+          ? { code: "08006", message: "database unavailable" }
+          : null,
+    });
+    const waha = wahaOk(db);
+    const { DELETE } = await import("./route");
+
+    const res = await DELETE(reqDelete(), ctx());
+    const body = await res.json();
+
+    expect(res.status).toBe(500);
+    expect(body.error.code).toBe("internal_error");
+    expect(body.error.message).not.toBe("Canal não encontrado.");
+    expect(db.escritas).toEqual([]);
+    expect(waha.deleteSession).not.toHaveBeenCalled();
   });
 
   it("erro do banco no arquivamento → 500 (não vira 200 mentiroso)", async () => {
@@ -500,12 +601,16 @@ describe("DELETE /api/v1/channel-sessions/[id]", () => {
 
 describe("GET /api/v1/channel-sessions/[id]", () => {
   it("erro de identidade/transporte não publica status nem grava saúde", async () => {
-    authOk();const db = makeDb();const waha = wahaOk(db);
+    authOk();
+    const db = makeDb();
+    const waha = wahaOk(db);
     waha.getVerifiedSession.mockRejectedValue(new Error("session_identity_mismatch"));
     const { GET } = await import("./route");
     const res = await GET(reqGet(), ctx());
-    expect(res.status).toBe(502);expect((await res.json()).error.code).toBe("connection_status_failed");
-    expect(waha.getVerifiedSession).toHaveBeenCalledWith("org_2222_abc");expect(db.escritas).toEqual([]);
+    expect(res.status).toBe(502);
+    expect((await res.json()).error.code).toBe("connection_status_failed");
+    expect(waha.getVerifiedSession).toHaveBeenCalledWith("org_2222_abc");
+    expect(db.escritas).toEqual([]);
   });
 
   it("?impact=1 devolve o preflight — o diálogo sabe o desfecho ANTES do clique", async () => {
@@ -677,7 +782,6 @@ describe("#1023 — a conexão removida fecha o próprio aviso", () => {
     expect(db.linhas("channel_sessions")).toEqual([]);
     // O fecho roda DEPOIS da exclusão — é o que separa este ramo do arquivamento.
     expect(db.eventos).toEqual([
-      "waha:logout",
       "waha:delete",
       "delete:channel_sessions",
       "update:agent_inbox_items",
@@ -704,9 +808,7 @@ describe("#1023 — a conexão removida fecha o próprio aviso", () => {
     await DELETE(reqDelete(), ctx());
 
     // Só a linha do canal. Sem aviso aberto e sem episódio, não há update.
-    expect(db.escritas.map((e) => `${e.tipo}:${e.table}`)).toEqual([
-      "delete:channel_sessions",
-    ]);
+    expect(db.escritas.map((e) => `${e.tipo}:${e.table}`)).toEqual(["delete:channel_sessions"]);
   });
 
   it("o aviso de OUTRA conexão continua aberto — ela pode seguir caída", async () => {
@@ -761,7 +863,7 @@ describe("#1023 — a conexão removida fecha o próprio aviso", () => {
     );
   });
 
-  it("erro ao RESOLVER os avisos → auditoria diz \"falhou\", não \"resolvido\"", async () => {
+  it('erro ao RESOLVER os avisos → auditoria diz "falhou", não "resolvido"', async () => {
     authOk();
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
     const db = makeDb({
@@ -826,6 +928,31 @@ describe("#1334 — a conexão oficial devolve o webhook do número à Meta", ()
   const historico = {
     conversations: [{ id: "c1", organization_id: ORG, channel_session_id: CANAL }],
   };
+
+  it("lê a credencial cifrada da Meta só pelo client de serviço", async () => {
+    authOk();
+    const db = makeDb({
+      sessions: [OFICIAL()],
+      rows: historico,
+      readError: (table, columns, clientRole) =>
+        table === "channel_sessions" &&
+        columns?.includes("meta_token_encrypted") &&
+        clientRole === "user"
+          ? { code: "42501", message: "permission denied for column meta_token_encrypted" }
+          : null,
+    });
+    const { DELETE } = await import("./route");
+
+    const res = await DELETE(reqDelete(), ctx());
+
+    expect(res.status).toBe(200);
+    expect(db.escritas[0]).toMatchObject({
+      tipo: "update",
+      table: "channel_sessions",
+      patch: { archived_at: expect.any(String), meta_token_encrypted: null },
+      filtros: expect.arrayContaining([["organization_id", ORG], ["id", CANAL]]),
+    });
+  });
 
   interface ChamadaDaGraph {
     url: string;
@@ -979,7 +1106,14 @@ describe("#1334 — a conexão oficial devolve o webhook do número à Meta", ()
   it("canal oficial já sem credencial → não chama a Graph e diz por quê", async () => {
     authOk();
     const db = makeDb({
-      sessions: [canal({ provider: "meta_cloud", waha_session_name: null, meta_phone_number_id: "1234567890", meta_token_encrypted: null })],
+      sessions: [
+        canal({
+          provider: "meta_cloud",
+          waha_session_name: null,
+          meta_phone_number_id: "1234567890",
+          meta_token_encrypted: null,
+        }),
+      ],
       rows: historico,
     });
     wahaOk(db);

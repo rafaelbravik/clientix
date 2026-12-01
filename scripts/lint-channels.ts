@@ -83,6 +83,9 @@ const KNOWN_DEBT: { reason: string; files: string[] }[] = [
       "rota que ele cobre sair.",
     files: [
       "app/api/v1/channel-sessions/[id]/qr/route.ts",
+      // Fixture da rota acima: verifica a URL e o transporte usado para obter o QR.
+      // Sai quando essa rota deixar de falar diretamente com o transporte legado.
+      "app/api/v1/channel-sessions/[id]/qr/route.test.ts",
       "app/api/v1/channel-sessions/[id]/reconnect/route.ts",
       "app/api/v1/channel-sessions/[id]/route.test.ts",
       "app/api/v1/channel-sessions/[id]/route.ts",
@@ -126,6 +129,8 @@ const KNOWN_DEBT: { reason: string; files: string[] }[] = [
       "components/admin/tenants/TenantOverview.test.tsx",
       "components/admin/tenants/TenantOverview.tsx",
       "components/connections/ConnectionsClient.tsx",
+      // Teste da cópia visível acima; sai quando a interface migrar para nomes neutros.
+      "components/connections/QrDialog.test.tsx",
       // (#118) `waha_error` no catálogo de códigos de erro da API pública.
       "lib/api/errors.ts",
     ],

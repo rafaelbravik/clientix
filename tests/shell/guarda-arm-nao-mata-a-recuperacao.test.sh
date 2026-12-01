@@ -147,7 +147,7 @@ export PATH="$WORK/bin:$PATH"
 # clone ainda não tem `.env` nenhum — que é como o install.sh chega ao
 # `source _common.sh` na prática.
 montar_instalacao() {  # montar_instalacao <raiz> <0|1 sem .env> [WAHA_IMAGE]
-  local raiz="$1" sem_env="${2:-0}" waha="${3:-devlikeapro/waha:latest-2026.7.2}" proj="$1/deskcommcrm"
+  local raiz="$1" sem_env="${2:-0}" waha="${3:-devlikeapro/waha:latest-2026.8.2}" proj="$1/deskcommcrm"
   mkdir -p "$proj"
   cp -RL "$REPO_ROOT/hostgator-setup-kit" "$proj/"
   mkdir -p "$proj/supabase"
@@ -281,8 +281,8 @@ check "em x86_64 a atualização pullou a imagem do app" \
 echo
 echo '── 3b. ARM64 acompanha as próximas versões pelas imagens multiarch publicadas'
 # Simula uma instalação ARM já existente: update.sh atualiza as imagens
-# próprias do CRM pela mesma tag, preserva a imagem ARM do WAHA gravada no
-# .env, e usa pull do registry sem tentar compilar na VPS.
+# próprias do CRM e o pin oficial do WAHA para a versão atual, com pull do
+# registry sem tentar compilar na VPS.
 R3B="$WORK/caso3b"; mkdir -p "$R3B"
 montar_instalacao "$R3B" 0 devlikeapro/waha:noweb-arm-2026.7.2
 OUT3B="$WORK/saida3b.txt"
@@ -301,13 +301,13 @@ check "o scheduler recebe a mesma versão do app" \
   grep -q "^SCHEDULER_IMAGE=${NS}/clientix-scheduler:0.9.0$" "$ENV3B"
 check "a voz recebe a mesma versão do app" \
   grep -q "^VOICE_AGENT_IMAGE=${NS}/clientix-voice-agent:0.9.0$" "$ENV3B"
-check "a atualização preserva o WAHA ARM64 escolhido na instalação" \
-  grep -q '^WAHA_IMAGE=devlikeapro/waha:noweb-arm-2026.7.2$' "$ENV3B"
+check "a atualização avança o pin oficial antigo para WAHA NOWEB ARM64 atual" \
+  grep -q '^WAHA_IMAGE=devlikeapro/waha:noweb-arm-2026.8.2$' "$ENV3B"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo
 echo '── 3c. ARM64 que já roda com o WAHA amd64 do install.sh antigo passa para o NOWEB ARM64'
-# O install.sh antigo gravava `latest-2026.7.2`, cujo índice só tem linux/amd64.
+# Uma instalação ARM com o pin x86 anterior passa para o NOWEB ARM64 atual.
 # A troca mora em `gravar_imagens`, que o update.sh chama depois de reler o kit.
 R3C="$WORK/caso3c"; mkdir -p "$R3C"
 montar_instalacao "$R3C" 0 '"devlikeapro/waha:latest-2026.7.2"'
@@ -315,12 +315,12 @@ OUT3C="$WORK/saida3c.txt"
 rodar_update "$R3C" aarch64 0 "$OUT3C"; RC3C="$RC"
 ENV3C="$R3C/deskcommcrm/.env"
 check "em ARM64 com WAHA amd64 o update.sh sai com 0 (rc=$RC3C)" test "$RC3C" -eq 0
-check "o .env passa a ter o WAHA NOWEB ARM64" \
-  grep -q '^WAHA_IMAGE=devlikeapro/waha:noweb-arm-2026.7.2$' "$ENV3C"
+check "o .env passa a ter o WAHA NOWEB ARM64 atual" \
+  grep -q '^WAHA_IMAGE=devlikeapro/waha:noweb-arm-2026.8.2$' "$ENV3C"
 check "e só uma linha de WAHA_IMAGE" test "$(grep -c '^WAHA_IMAGE=' "$ENV3C")" -eq 1
 check "o pull já sai com o WAHA ARM64 no ambiente (o ambiente vence o .env)" \
-  grep -q '^ambiente WAHA_IMAGE=devlikeapro/waha:noweb-arm-2026.7.2$' "$DOCKER_LOG"
-check "a troca é anunciada numa linha" grep -q 'WAHA trocado para a variante oficial ARM64' "$OUT3C"
+  grep -q '^ambiente WAHA_IMAGE=devlikeapro/waha:noweb-arm-2026.8.2$' "$DOCKER_LOG"
+check "a troca do pin é anunciada" grep -q 'WAHA atualizado para a versão pinada' "$OUT3C"
 
 R3D="$WORK/caso3d"; mkdir -p "$R3D"
 montar_instalacao "$R3D" 0 devlikeapro/waha-plus:2026.7.2
@@ -329,8 +329,18 @@ rodar_update "$R3D" aarch64 0 "$OUT3D"; RC3D="$RC"
 check "em ARM64 um WAHA escolhido pelo operador fica intacto (rc=$RC3D)" \
   grep -q '^WAHA_IMAGE=devlikeapro/waha-plus:2026.7.2$' "$R3D/deskcommcrm/.env"
 
-check "em x86_64 o WAHA amd64 não muda" \
-  grep -q '^WAHA_IMAGE=devlikeapro/waha:latest-2026.7.2$' "$R3/deskcommcrm/.env"
+check "em x86_64 o pin WAHA atual permanece" \
+  grep -q '^WAHA_IMAGE=devlikeapro/waha:latest-2026.8.2$' "$R3/deskcommcrm/.env"
+
+R3E="$WORK/caso3e"; mkdir -p "$R3E"
+montar_instalacao "$R3E" 0 devlikeapro/waha:latest-2026.7.2
+OUT3E="$WORK/saida3e.txt"
+rodar_update "$R3E" x86_64 0 "$OUT3E"; RC3E="$RC"
+check "em x86_64 o update avança o pin WAHA oficial antigo (rc=$RC3E)" test "$RC3E" -eq 0
+check "o .env x86_64 recebe o novo pin oficial" \
+  grep -q '^WAHA_IMAGE=devlikeapro/waha:latest-2026.8.2$' "$R3E/deskcommcrm/.env"
+check "o Compose recebe o novo pin pelo ambiente" \
+  grep -q '^ambiente WAHA_IMAGE=devlikeapro/waha:latest-2026.8.2$' "$DOCKER_LOG"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo

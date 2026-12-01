@@ -136,10 +136,10 @@ services:
     #
     # Tag PINADA: `devlikeapro/waha` sem tag é `:latest`, e o `dc pull` do
     # update.sh entregaria ao cliente qualquer versão que o upstream tivesse
-    # publicado. O instalador grava `latest-2026.7.2` em x86 e
-    # `noweb-arm-2026.7.2` em ARM64; as duas tags fixam a versão NOWEB.
+    # publicado. O instalador grava `latest-2026.8.2` em x86 e
+    # `noweb-arm-2026.8.2` em ARM64; as duas tags fixam a versão NOWEB.
     # Bumpar faz parte do release.
-    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.7.2}
+    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.8.2}
     restart: unless-stopped
     environment:
       # Prefixo sha512: faz o WAHA HASHEAR o X-Api-Key recebido e comparar com este
@@ -163,6 +163,7 @@ services:
       # fazia cair no default WEBJS, engine com browser que trava/corrompe a sessão
       # quando o WhatsApp Web atualiza; NOWEB é websocket direto, estável e leve).
       WHATSAPP_DEFAULT_ENGINE: ${WHATSAPP_DEFAULT_ENGINE:-NOWEB}
+      WAHA_NOWEB_WA_VERSION: auto-web
       WAHA_DASHBOARD_ENABLED: "false" # nunca expor o dashboard num template público
       # Sem isto o container volta e as sessões ficam STOPPED: o número continua
       # pareado em /app/.sessions, mas nada entra nem sai até alguém clicar
