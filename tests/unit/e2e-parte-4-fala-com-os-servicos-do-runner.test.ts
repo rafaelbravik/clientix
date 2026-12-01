@@ -246,6 +246,18 @@ describe("a parte 4 do e2e fala com os serviços que ela sobe", () => {
     expect(passo, "o docker run do WAHA não repassa o engine ao contêiner").toMatch(
       /docker run[^\n]*(\\\n[^\n]*)*-e WHATSAPP_DEFAULT_ENGINE/,
     );
+    const imagem = compose.match(/image:\s*\$\{WAHA_IMAGE:-([^}]+)\}/)?.[1];
+    const imagemDoCi = passoInteiro(NOME_DO_PASSO_DOS_SERVICOS).match(
+      /WAHA_IMAGE:\s*(devlikeapro\/waha:\S+)/,
+    )?.[1];
+    expect(imagem, "o compose deixou de declarar o pin oficial do WAHA").toBeTruthy();
+    expect(imagemDoCi, "o CI precisa usar a mesma imagem WAHA do self-hoster").toBe(imagem);
+    expect(passo, "o docker run do WAHA não repassa WAHA_NOWEB_WA_VERSION").toMatch(
+      /docker run[^\n]*(\\\n[^\n]*)*-e WAHA_NOWEB_WA_VERSION/,
+    );
+    expect(passo, "o E2E não está usando a revisão automática do WhatsApp Web").toMatch(
+      /^\s*WAHA_NOWEB_WA_VERSION:\s*auto-web\s*$/m,
+    );
   });
 
   it("o serverless-redis-http do CI é a MESMA imagem do docker-compose.prod.yml", () => {
