@@ -20,9 +20,9 @@ beforeAll(() => {
     insert into auth.users (id, email) values
       ('${USER_A}', 'webchat-rls-a-${tag}@invariant.test'),
       ('${USER_B}', 'webchat-rls-b-${tag}@invariant.test');
-    insert into public.organizations (id, slug, legal_name, display_name) values
-      ('${ORG_A}', 'webchat-rls-a-${tag}', 'WebChat RLS A', 'WebChat RLS A'),
-      ('${ORG_B}', 'webchat-rls-b-${tag}', 'WebChat RLS B', 'WebChat RLS B');
+    insert into public.organizations (id, slug, legal_name, display_name, settings) values
+      ('${ORG_A}', 'webchat-rls-a-${tag}', 'WebChat RLS A', 'WebChat RLS A', '{"plan":"enterprise"}'::jsonb),
+      ('${ORG_B}', 'webchat-rls-b-${tag}', 'WebChat RLS B', 'WebChat RLS B', '{"plan":"enterprise"}'::jsonb);
     insert into public.user_organizations (user_id, organization_id, role, accepted_at) values
       ('${USER_A}', '${ORG_A}', 'agent', now()),
       ('${USER_B}', '${ORG_B}', 'agent', now());
