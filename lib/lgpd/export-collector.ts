@@ -664,6 +664,25 @@ export interface CampaignSuppressionRow {
   created_at: string;
 }
 
+/** Registro do convite WebChat associado ao contato (migration 9070). */
+export interface WebChatAutoInviteRow {
+  source_conversation_id: string;
+  source_message_id: string;
+  handoff_id: string;
+  created_at: string;
+}
+
+/** Continuidade entre a conversa de origem e o WebChat (migration 9069). */
+export interface WebChatHandoffRow {
+  id: string;
+  source_conversation_id: string;
+  webchat_channel_session_id: string;
+  created_at: string;
+  expires_at: string;
+  redeemed_at: string | null;
+  webchat_conversation_id: string | null;
+}
+
 export interface ExportPayload {
   request_id: string;
   organization_id: string;
@@ -774,6 +793,13 @@ export interface ExportPayload {
    * se entrega a pedido dele (Art. 18 II).
    */
   campaign_suppressions: CampaignSuppressionRow[];
+  /**
+   * Convites automáticos enviados ao titular; inclui a referência da mensagem e
+   * do atendimento.
+   */
+  webchat_auto_invites: WebChatAutoInviteRow[];
+  /** Transferências para o WebChat. `token_hash` é credencial e nunca entra no export. */
+  webchat_handoffs: WebChatHandoffRow[];
   /**
    * Grupos de WhatsApp vinculados ao titular (migration 0482) — ver o
    * docstring de `ChannelSessionGroupRow`. Obrigatório, não opcional, pela
@@ -1825,6 +1851,8 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
   const lead_notes: NonNullable<ExportPayload["lead_notes"]> = [];
   const ai_agent_runs: NonNullable<ExportPayload["ai_agent_runs"]> = [];
   const lead_state: NonNullable<ExportPayload["lead_state"]> = [];
+  const webchat_auto_invites: WebChatAutoInviteRow[] = [];
+  const webchat_handoffs: WebChatHandoffRow[] = [];
   if (contactId) {
     // A tabela entra por `.from("<nome>")` literal em quem chama, não por
     // parâmetro: `tests/unit/lgpd-exporta-o-que-redige.test.ts` só reconhece a
@@ -1879,6 +1907,31 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
         .range(de, ate),
     )) {
       lead_state.push(estado as NonNullable<ExportPayload["lead_state"]>[number]);
+    }
+    for (const convite of await lePaginado((de, ate) =>
+      admin
+        .from("webchat_auto_invites")
+        .select("source_conversation_id, source_message_id, handoff_id, created_at")
+        .eq("organization_id", organizationId)
+        .eq("contact_id", contactId)
+        .order("created_at")
+        .range(de, ate),
+    )) {
+      webchat_auto_invites.push(convite as unknown as WebChatAutoInviteRow);
+    }
+    for (const handoff of await lePaginado((de, ate) =>
+      admin
+        .from("webchat_handoffs")
+        // Omitimos token_hash: enquanto válido, ele é uma credencial bearer de uso único.
+        .select(
+          "id, source_conversation_id, webchat_channel_session_id, created_at, expires_at, redeemed_at, webchat_conversation_id",
+        )
+        .eq("organization_id", organizationId)
+        .eq("contact_id", contactId)
+        .order("id")
+        .range(de, ate),
+    )) {
+      webchat_handoffs.push(handoff as unknown as WebChatHandoffRow);
     }
   }
   // Casos, linha do tempo do caso e demandas — o que a 0280 pôs na cascata.
@@ -2235,6 +2288,8 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     avisos_de_caso,
     campaign_recipients,
     campaign_suppressions,
+    webchat_auto_invites,
+    webchat_handoffs,
     channel_session_groups,
     group_messages_authored,
     conversation_drafts,
@@ -2292,6 +2347,8 @@ function emptyPayload(
     avisos_de_caso: [],
     campaign_recipients: [],
     campaign_suppressions: [],
+    webchat_auto_invites: [],
+    webchat_handoffs: [],
     channel_session_groups: [],
     group_messages_authored: [],
     lead_notes: [],

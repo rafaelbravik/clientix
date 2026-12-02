@@ -31,10 +31,21 @@ import { palavraDeSaida } from "@/lib/prospecting/rodape-de-saida";
 
 const audit = vi.fn(async () => {});
 const garantirLeadDaConversa = vi.fn(async () => ({ criado: true, leadId: "lead-1" }) as never);
+const reservarConviteAutomaticoWebchat = vi.fn<
+  () => Promise<{
+    handoffId: string;
+    sourceConversationId: string;
+    widgetPublicId: string;
+    expiresAt: string;
+  } | null>
+>(async () => null);
 
 vi.mock("@/lib/audit", () => ({ audit: (...a: unknown[]) => audit(...(a as [])) }));
 vi.mock("@/lib/leads/nascimento-do-lead", () => ({
   garantirLeadDaConversa: (...a: unknown[]) => garantirLeadDaConversa(...(a as [])),
+}));
+vi.mock("@/lib/channels/webchat-auto-invite", () => ({
+  reservarConviteAutomaticoWebchat: (...a: unknown[]) => reservarConviteAutomaticoWebchat(...(a as [])),
 }));
 vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -190,6 +201,8 @@ beforeEach(() => {
   garantirLeadDaConversa.mockClear();
   garantirLeadDaConversa.mockResolvedValue({ criado: true, leadId: "lead-1" } as never);
   vi.mocked(acelerarPipelineDeEventos).mockClear();
+  reservarConviteAutomaticoWebchat.mockReset();
+  reservarConviteAutomaticoWebchat.mockResolvedValue(null);
 });
 
 describe("a ordem dos três efeitos", () => {
@@ -318,6 +331,28 @@ describe("opt-out", () => {
 });
 
 describe("despacho do agente", () => {
+  it("reserva o convite depois dos efeitos de entrada e suprime somente o primeiro turno", async () => {
+    vi.mocked(acelerarPipelineDeEventos).mockImplementation(async () => {
+      sequencia.push("acelerar-followup");
+    });
+    reservarConviteAutomaticoWebchat.mockImplementation(async () => {
+      sequencia.push("reservar-convite-webchat");
+      return {
+        handoffId: "handoff-1",
+        sourceConversationId: "conversa-1",
+        widgetPublicId: "widget-1",
+        expiresAt: "2026-12-02T00:00:00.000Z",
+      };
+    });
+
+    await rodar();
+
+    expect(sequencia.indexOf("reservar-convite-webchat")).toBeGreaterThan(
+      sequencia.indexOf("acelerar-followup"),
+    );
+    expect(sequencia).not.toContain("rpc:ai_agent.dispatch_requested");
+  });
+
   it("emite com o payload que o consumidor lê, campo a campo", async () => {
     // O consumidor é UM só. Um payload por canal faria o worker adivinhar de
     // quem veio.

@@ -20,7 +20,10 @@ export const runtime = "nodejs";
 const bootstrapSchema = z.object({
   widget_public_id: z.string().uuid(),
   existing_token: z.string().min(10).max(4096).optional(),
-}).strict();
+  handoff_key: z.string().min(32).max(128).optional(),
+}).strict().refine((value) => !(value.existing_token && value.handoff_key), {
+  message: "Informe somente uma credencial de sessão.",
+});
 
 export async function POST(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
@@ -124,6 +127,62 @@ export async function POST(req: NextRequest): Promise<Response> {
       );
     }
     return fail("unauthorized", "Sessão WebChat inválida ou expirada.", 401, { requestId });
+  }
+
+  if (parsed.data.handoff_key) {
+    const handoffHash = createHash("sha256").update(parsed.data.handoff_key).digest("hex");
+    const { data: handoffData, error: handoffError } = await db.rpc(
+      "fn_webchat_handoff_redeem" as never,
+      {
+        p_token_hash: handoffHash,
+        p_widget_public_id: session.webchat_public_id,
+      } as never,
+    );
+    const handoff = handoffData as {
+      handoff_id?: string;
+      organization_id?: string;
+      source_conversation_id?: string;
+      conversation_id?: string;
+      channel_session_id?: string;
+    } | null;
+    if (
+      handoffError ||
+      !handoff?.handoff_id ||
+      handoff.organization_id !== session.organization_id ||
+      handoff.channel_session_id !== session.id ||
+      !handoff.conversation_id
+    ) {
+      return fail(
+        "not_found",
+        "Este link é inválido, expirou ou já foi usado. Peça um novo convite à equipe.",
+        404,
+        { requestId },
+      );
+    }
+
+    const token = gerarTokenDeAcessoWidget(handoff.conversation_id, session.organization_id, {
+      widgetPublicId: session.webchat_public_id,
+    });
+    await audit({
+      organizationId: session.organization_id,
+      action: "conversation.webchat_handoff_redeemed",
+      resourceType: "conversation",
+      resourceId: handoff.conversation_id,
+      requestId,
+      metadata: {
+        handoff_id: handoff.handoff_id,
+        source_conversation_id: handoff.source_conversation_id,
+        channel_session_id: session.id,
+      },
+    });
+
+    return ok(
+      {
+        token,
+        expires_at: new Date(Date.now() + WEBCHAT_TOKEN_TTL_MS).toISOString(),
+      },
+      { requestId, headers: { "Cache-Control": "no-store, max-age=0" } },
+    );
   }
 
   const contactId = randomUUID();

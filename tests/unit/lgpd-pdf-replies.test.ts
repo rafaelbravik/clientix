@@ -62,6 +62,8 @@ function payload(): ExportPayload {
     demandas: [],
     campaign_recipients: [],
     campaign_suppressions: [],
+    webchat_auto_invites: [],
+    webchat_handoffs: [],
     channel_session_groups: [],
     group_messages_authored: [],
   appointment_notices: [

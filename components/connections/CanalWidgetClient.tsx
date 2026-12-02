@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,28 +9,38 @@ import { Card } from "@/components/ui/card";
 import { useT } from "@/hooks/i18n/useT";
 import { copyToClipboard } from "@/lib/clipboard";
 
+const subscribeAppOrigin = () => () => {};
+const readAppOrigin = () => window.location.origin;
+const appOriginOnServer = () => "";
+
 export function CanalWidgetClient() {
   const t = useT();
   const [titulo, setTitulo] = useState("Atendimento Online");
   const [corPrimaria, setCorPrimaria] = useState("#10B981");
   const [widgetPublicId, setWidgetPublicId] = useState<string | null>(null);
   const [enabled, setEnabled] = useState(false);
+  const [autoInvite, setAutoInvite] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [appOrigin, setAppOrigin] = useState("");
+  const appOrigin = useSyncExternalStore(subscribeAppOrigin, readAppOrigin, appOriginOnServer);
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
-    setAppOrigin(window.location.origin);
     void fetch("/api/v1/channels/webchat", { cache: "no-store" })
       .then(async (response) => {
         const json: unknown = await response.json();
         if (!response.ok || !json || typeof json !== "object" || !("data" in json)) {
           throw new Error(t("Não foi possível carregar a configuração do WebChat."));
         }
-        const data = json.data as { connected?: boolean; enabled?: boolean; widget_public_id?: string | null };
+        const data = json.data as {
+          connected?: boolean;
+          enabled?: boolean;
+          auto_invite_on_first_contact?: boolean;
+          widget_public_id?: string | null;
+        };
         setWidgetPublicId(typeof data.widget_public_id === "string" ? data.widget_public_id : null);
         setEnabled(data.enabled === true);
+        setAutoInvite(data.auto_invite_on_first_contact === true);
       })
       .catch((error: unknown) => {
         setErro(error instanceof Error ? error.message : t("Não foi possível carregar a configuração do WebChat."));
@@ -66,10 +76,39 @@ export function CanalWidgetClient() {
       if (!response.ok || !json || typeof json !== "object" || !("data" in json)) {
         throw new Error(t("Não foi possível atualizar o WebChat."));
       }
-      const data = json.data as { connected?: boolean; enabled?: boolean; widget_public_id?: string | null };
+      const data = json.data as {
+        connected?: boolean;
+        enabled?: boolean;
+        auto_invite_on_first_contact?: boolean;
+        widget_public_id?: string | null;
+      };
       setWidgetPublicId(typeof data.widget_public_id === "string" ? data.widget_public_id : null);
       setEnabled(data.enabled === true);
+      setAutoInvite(data.auto_invite_on_first_contact === true);
       toast.success(nextEnabled ? t("WebChat ativado.") : t("WebChat desativado."));
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : t("Não foi possível atualizar o WebChat."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function alterarConviteAutomatico(nextEnabled: boolean) {
+    setSaving(true);
+    setErro(null);
+    try {
+      const response = await fetch("/api/v1/channels/webchat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ auto_invite_on_first_contact: nextEnabled }),
+      });
+      const json: unknown = await response.json();
+      if (!response.ok || !json || typeof json !== "object" || !("data" in json)) {
+        throw new Error(t("Não foi possível atualizar o WebChat."));
+      }
+      const data = json.data as { auto_invite_on_first_contact?: boolean };
+      setAutoInvite(data.auto_invite_on_first_contact === true);
+      toast.success(nextEnabled ? t("Convite automático ativado.") : t("Convite automático desativado."));
     } catch (error) {
       setErro(error instanceof Error ? error.message : t("Não foi possível atualizar o WebChat."));
     } finally {
@@ -100,6 +139,28 @@ export function CanalWidgetClient() {
           {enabled ? t("Widget ativo") : t("Widget desativado")}
         </span>
       </div>
+
+      <Card className="space-y-3 p-6">
+        <div className="flex items-start gap-3">
+          <input
+            id="w-auto-invite"
+            type="checkbox"
+            className="mt-1 size-4 accent-primary"
+            checked={autoInvite}
+            disabled={loading || saving || (!enabled && !autoInvite)}
+            onChange={(event) => void alterarConviteAutomatico(event.target.checked)}
+          />
+          <div className="space-y-1">
+            <Label htmlFor="w-auto-invite">{t("Enviar convite na primeira resposta")}</Label>
+            <p className="text-sm text-muted-foreground">
+              {t("Em conversas individuais novas, o Clientix envia um único link na primeira resposta pelo canal em que a pessoa escreveu. A pessoa precisa abrir o link para continuar no WebChat. Depois disso, as mensagens seguem o atendimento normal. Cada contato recebe no máximo um convite nesta empresa; o link expira em 24 horas.")}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {t("Desativado por padrão. Conversas já existentes e contatos que já receberam um convite não recebem outro. O envio inicial continua sujeito às regras e tarifas do canal de origem.")}
+            </p>
+          </div>
+        </div>
+      </Card>
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card className="p-6 space-y-4">

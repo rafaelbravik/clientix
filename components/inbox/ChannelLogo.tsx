@@ -17,15 +17,24 @@ const brands = {
   unknown: { Icon: ChatCircle, label: "Canal", color: "text-muted-foreground" },
 };
 
-export function ChannelLogo({ channel, size = 18, className }: {
+export function ChannelLogo({ channel, size = 18, className, showLabel = false }: {
   channel?: ChannelSummary | null;
   size?: number;
   className?: string;
+  showLabel?: boolean;
 }) {
   const t = useT();
   const { Icon, label, color } = brands[channelBrand(channel)];
   const name = label === "Canal" ? t("Canal") : label;
-  return <span role="img" aria-label={name} title={name} className={cn("inline-flex shrink-0 items-center justify-center", color, className)}>
-    <Icon size={size} weight="fill" aria-hidden />
-  </span>;
+  return (
+    <span
+      role="img"
+      aria-label={name}
+      title={name}
+      className={cn("inline-flex shrink-0 items-center justify-center", color, className)}
+    >
+      <Icon size={size} weight="fill" aria-hidden />
+      {showLabel && <span className="text-xs font-medium">{t(name)}</span>}
+    </span>
+  );
 }

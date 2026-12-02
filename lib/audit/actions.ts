@@ -115,6 +115,8 @@ export const AUDIT_ACTIONS = [
   "onboarding.completed",
   "tenant.onboarded",
   "conversation.created",
+  "conversation.webchat_handoff_created",
+  "conversation.webchat_handoff_redeemed",
   "conversation.claimed",
   "conversation.transferred",
   "conversation.released",
@@ -240,6 +242,7 @@ export const AUDIT_ACTIONS = [
   "ai_agent.run_completed",
   "ai_agent.run_failed",
   "channel.connected",
+  "channel.webchat_auto_invite_changed",
   "prospecting.changed",
   // A ABORDAGEM que SAIU (PR #963). Distinta de `prospecting.changed`, que é
   // configuração: esta é a única linha do produto que fala primeiro com quem

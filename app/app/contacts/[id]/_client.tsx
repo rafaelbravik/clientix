@@ -32,6 +32,7 @@ import { camposDoFunil } from "@/lib/leads/campos-do-funil";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { isSupportReadonly } from "@/lib/auth/support-readonly-provider";
 import { TimelineView } from "@/components/contacts/TimelineView";
+import { ConversationHistory } from "@/components/contacts/ConversationHistory";
 import { EditContactDialog } from "@/components/contacts/EditContactDialog";
 import { AnonymizeDialog } from "@/components/contacts/AnonymizeDialog";
 import { PropostasDeDado } from "@/components/contacts/PropostasDeDado";
@@ -354,6 +355,9 @@ export function ContactDetailClient({ contactId }: Props) {
           </Card>
           <div className="mt-4">
             <RoteirosDoContato contactId={contactId} />
+          </div>
+          <div className="mt-4">
+            <ConversationHistory contactId={contactId} />
           </div>
         </TabsContent>
 

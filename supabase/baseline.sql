@@ -50962,6 +50962,556 @@ revoke execute on function public.fn_definir_marca_da_organizacao(uuid, uuid, js
 grant execute on function public.fn_definir_marca_da_organizacao(uuid, uuid, jsonb) to service_role;
 
 NOTIFY pgrst, 'reload schema';
+-- ---- 9069 — Continuidade segura para o WebChat (migration 9069) ----
+-- 9069 · Continuidade de um atendimento de outro canal para o WebChat.
+-- O convite guarda apenas o hash de uma chave aleatória de uso único. O contato
+-- e a conversa de origem são escolhidos no servidor, nunca pelo navegador.
+
+create table if not exists public.webchat_handoffs (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  source_conversation_id uuid not null references public.conversations(id) on delete cascade,
+  contact_id uuid not null references public.contacts(id) on delete cascade,
+  webchat_channel_session_id uuid not null references public.channel_sessions(id) on delete cascade,
+  token_hash text not null unique check (token_hash ~ '^[a-f0-9]{64}$'),
+  created_by_user_id uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  redeemed_at timestamptz,
+  webchat_conversation_id uuid references public.conversations(id) on delete cascade,
+  constraint webchat_handoffs_expiry_after_creation check (expires_at > created_at),
+  constraint webchat_handoffs_redeemed_pair check
+    ((redeemed_at is null) = (webchat_conversation_id is null))
+);
+
+create index if not exists webchat_handoffs_org_source_created_idx
+  on public.webchat_handoffs (organization_id, source_conversation_id, created_at desc);
+create index if not exists webchat_handoffs_org_expiry_idx
+  on public.webchat_handoffs (organization_id, expires_at);
+
+alter table public.webchat_handoffs enable row level security;
+revoke all on public.webchat_handoffs from public, anon, authenticated;
+grant all on public.webchat_handoffs to service_role;
+
+create or replace function public.fn_webchat_handoff_issue(
+  p_organization_id uuid,
+  p_source_conversation_id uuid,
+  p_created_by_user_id uuid,
+  p_token_hash text,
+  p_expires_at timestamptz
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_contact_id uuid;
+  v_webchat_session_id uuid;
+  v_widget_public_id uuid;
+  v_handoff_id uuid;
+begin
+  if p_token_hash is null
+     or p_expires_at is null
+     or p_token_hash !~ '^[a-f0-9]{64}$'
+     or p_expires_at <= clock_timestamp()
+     or p_expires_at > clock_timestamp() + interval '24 hours' then
+    return null;
+  end if;
+
+  select s.id, s.webchat_public_id
+    into v_webchat_session_id, v_widget_public_id
+    from public.channel_sessions s
+   where s.organization_id = p_organization_id
+     and s.provider = 'webchat'
+     and s.status = 'WORKING'
+     and s.archived_at is null
+   order by s.created_at asc, s.id asc
+   limit 1
+   for update;
+  if v_webchat_session_id is null or v_widget_public_id is null then
+    return null;
+  end if;
+
+  select c.contact_id
+    into v_contact_id
+    from public.conversations c
+    join public.contacts ct
+      on ct.organization_id = c.organization_id and ct.id = c.contact_id
+   where c.organization_id = p_organization_id
+     and c.id = p_source_conversation_id
+     and c.channel <> 'webchat'
+     and c.is_group = false
+     and c.status not in ('closed', 'resolved', 'archived')
+     and ct.is_blocked = false
+     and ct.is_anonymized = false
+     and ct.is_merged_into is null
+   for update of c, ct;
+  if v_contact_id is null then
+    return null;
+  end if;
+
+  -- Convites vencidos há mais de 30 dias deixam de precisar da chave de auditoria.
+  delete from public.webchat_handoffs
+   where organization_id = p_organization_id
+     and expires_at <= clock_timestamp() - interval '30 days';
+
+  insert into public.webchat_handoffs (
+    organization_id,
+    source_conversation_id,
+    contact_id,
+    webchat_channel_session_id,
+    token_hash,
+    created_by_user_id,
+    expires_at
+  ) values (
+    p_organization_id,
+    p_source_conversation_id,
+    v_contact_id,
+    v_webchat_session_id,
+    p_token_hash,
+    p_created_by_user_id,
+    p_expires_at
+  ) returning id into v_handoff_id;
+
+  return jsonb_build_object(
+    'handoff_id', v_handoff_id,
+    'widget_public_id', v_widget_public_id
+  );
+end;
+$$;
+
+create or replace function public.fn_webchat_handoff_redeem(
+  p_token_hash text,
+  p_widget_public_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_handoff public.webchat_handoffs%rowtype;
+  v_conversation_id uuid;
+begin
+  if p_token_hash !~ '^[a-f0-9]{64}$' then
+    return null;
+  end if;
+
+  select h.*
+    into v_handoff
+    from public.webchat_handoffs h
+    join public.channel_sessions s
+      on s.id = h.webchat_channel_session_id
+     and s.organization_id = h.organization_id
+   where h.token_hash = p_token_hash
+     and h.expires_at > clock_timestamp()
+     and h.redeemed_at is null
+     and s.webchat_public_id = p_widget_public_id
+     and s.provider = 'webchat'
+     and s.status = 'WORKING'
+     and s.archived_at is null
+   for update of h;
+  if not found then
+    return null;
+  end if;
+
+  -- Serializa convites simultâneos da mesma pessoa para respeitar a unicidade
+  -- (contato, sessão) e impedir duas conversas WebChat concorrentes.
+  perform 1
+    from public.contacts c
+   where c.organization_id = v_handoff.organization_id
+     and c.id = v_handoff.contact_id
+     and c.is_blocked = false
+     and c.is_anonymized = false
+     and c.is_merged_into is null
+   for update;
+  if not found then
+    return null;
+  end if;
+
+  if not exists (
+    select 1
+      from public.conversations c
+     where c.organization_id = v_handoff.organization_id
+       and c.id = v_handoff.source_conversation_id
+       and c.contact_id = v_handoff.contact_id
+       and c.channel <> 'webchat'
+       and c.is_group = false
+  ) then
+    return null;
+  end if;
+
+  select c.id
+    into v_conversation_id
+    from public.conversations c
+   where c.organization_id = v_handoff.organization_id
+     and c.contact_id = v_handoff.contact_id
+     and c.channel_session_id = v_handoff.webchat_channel_session_id
+     and c.channel = 'webchat'
+     and c.is_group = false
+   order by c.created_at asc, c.id asc
+   limit 1
+   for update;
+
+  if v_conversation_id is null then
+    v_conversation_id := gen_random_uuid();
+    insert into public.conversations (
+      id,
+      organization_id,
+      contact_id,
+      channel_session_id,
+      channel,
+      status,
+      provider_conversation_id,
+      metadata
+    ) values (
+      v_conversation_id,
+      v_handoff.organization_id,
+      v_handoff.contact_id,
+      v_handoff.webchat_channel_session_id,
+      'webchat',
+      'open',
+      v_conversation_id::text,
+      jsonb_build_object('source', 'webchat_handoff')
+    );
+  end if;
+
+  update public.webchat_handoffs
+     set redeemed_at = clock_timestamp(),
+         webchat_conversation_id = v_conversation_id
+   where id = v_handoff.id
+     and redeemed_at is null;
+  if not found then
+    return null;
+  end if;
+
+  return jsonb_build_object(
+    'handoff_id', v_handoff.id,
+    'organization_id', v_handoff.organization_id,
+    'source_conversation_id', v_handoff.source_conversation_id,
+    'conversation_id', v_conversation_id,
+    'channel_session_id', v_handoff.webchat_channel_session_id
+  );
+end;
+$$;
+
+revoke execute on function public.fn_webchat_handoff_issue(uuid, uuid, uuid, text, timestamptz)
+  from public, anon, authenticated;
+revoke execute on function public.fn_webchat_handoff_redeem(text, uuid)
+  from public, anon, authenticated;
+grant execute on function public.fn_webchat_handoff_issue(uuid, uuid, uuid, text, timestamptz)
+  to service_role;
+grant execute on function public.fn_webchat_handoff_redeem(text, uuid)
+  to service_role;
+
+comment on table public.webchat_handoffs is
+  'Convites de uso único que levam uma conversa de outro canal ao WebChat sem criar outro contato. Armazena somente o hash da chave.';
+
+notify pgrst, 'reload schema';
+-- 9070 · Um convite automático ao WebChat na primeira resposta de uma conversa nova.
+-- O registro retém somente IDs para impedir reenvio ao mesmo contato na organização.
+
+create table if not exists public.webchat_auto_invites (
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  contact_id uuid not null references public.contacts(id) on delete cascade,
+  source_conversation_id uuid not null,
+  source_message_id uuid not null,
+  handoff_id uuid not null,
+  created_at timestamptz not null default clock_timestamp(),
+  constraint webchat_auto_invites_org_contact_pk primary key (organization_id, contact_id),
+  constraint webchat_auto_invites_org_source_message_uq unique (organization_id, source_message_id),
+  constraint webchat_auto_invites_handoff_uq unique (handoff_id)
+);
+
+alter table public.webchat_auto_invites enable row level security;
+alter table public.webchat_auto_invites force row level security;
+alter table public.webchat_handoffs force row level security;
+create index if not exists webchat_handoffs_org_contact_idx
+  on public.webchat_handoffs (organization_id, contact_id);
+revoke all on public.webchat_auto_invites from public, anon, authenticated, service_role;
+
+-- A anonimização deve remover tanto o registro de deduplicação quanto o hash do
+-- link de transferência. O vínculo ao contato é dado pessoal indireto e o hash
+-- continua sendo uma credencial de uso único enquanto estiver válido.
+create or replace function public.fn_webchat_redact_contact_tokens()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.is_anonymized and not old.is_anonymized then
+    delete from public.webchat_auto_invites
+     where organization_id = new.organization_id
+       and contact_id = new.id;
+    delete from public.webchat_handoffs
+     where organization_id = new.organization_id
+       and contact_id = new.id;
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function public.fn_webchat_redact_contact_tokens() from public, anon, authenticated, service_role;
+drop trigger if exists trg_webchat_redact_contact_tokens on public.contacts;
+create trigger trg_webchat_redact_contact_tokens
+  after update of is_anonymized on public.contacts
+  for each row
+  when (new.is_anonymized and not old.is_anonymized)
+  execute function public.fn_webchat_redact_contact_tokens();
+
+create or replace function public.fn_webchat_auto_invite_reserve(
+  p_organization_id uuid,
+  p_source_message_id uuid,
+  p_token_hash text,
+  p_expires_at timestamptz
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_source_conversation_id uuid;
+  v_contact_id uuid;
+  v_source_channel text;
+  v_source_is_group boolean;
+  v_source_status text;
+  v_source_created_at timestamptz;
+  v_message_created_at timestamptz;
+  v_first_message_id uuid;
+  v_contact_blocked boolean;
+  v_contact_anonymized boolean;
+  v_contact_merged_into uuid;
+  v_webchat_session_id uuid;
+  v_widget_public_id uuid;
+  v_enabled_at_text text;
+  v_enabled_at timestamptz;
+  v_existing_handoff_id uuid;
+  v_existing_expires_at timestamptz;
+  v_existing_webchat_session_id uuid;
+  v_existing_widget_public_id uuid;
+  v_handoff_id uuid := gen_random_uuid();
+begin
+  if p_organization_id is null
+     or p_source_message_id is null
+     or p_token_hash is null
+     or p_token_hash !~ '^[a-f0-9]{64}$'
+     or p_expires_at is null
+     or p_expires_at <= clock_timestamp()
+     or p_expires_at > clock_timestamp() + interval '24 hours' then
+    return null;
+  end if;
+
+  select c.id, c.contact_id, c.channel, c.is_group, c.status, c.created_at, m.created_at
+    into v_source_conversation_id, v_contact_id, v_source_channel, v_source_is_group,
+         v_source_status, v_source_created_at, v_message_created_at
+    from public.messages m
+    join public.conversations c
+      on c.organization_id = m.organization_id and c.id = m.conversation_id
+   where m.organization_id = p_organization_id
+     and m.id = p_source_message_id
+     and m.direction = 'inbound'
+   for update of c, m;
+  if not found
+     or v_source_channel = 'webchat'
+     or v_source_is_group
+     or v_source_status in ('closed', 'resolved', 'archived') then
+    return null;
+  end if;
+
+  select ct.is_blocked, ct.is_anonymized, ct.is_merged_into
+    into v_contact_blocked, v_contact_anonymized, v_contact_merged_into
+    from public.contacts ct
+   where ct.organization_id = p_organization_id
+     and ct.id = v_contact_id
+   for update;
+  if not found or v_contact_blocked or v_contact_anonymized or v_contact_merged_into is not null then
+    return null;
+  end if;
+
+  select s.id, s.webchat_public_id, s.metadata ->> 'webchat_auto_invite_enabled_at'
+    into v_webchat_session_id, v_widget_public_id, v_enabled_at_text
+    from public.channel_sessions s
+   where s.organization_id = p_organization_id
+     and s.provider = 'webchat'
+     and s.status = 'WORKING'
+     and s.archived_at is null
+     and s.metadata ->> 'webchat_auto_invite_on_first_contact' = 'true'
+   order by s.created_at asc, s.id asc
+   limit 1
+   for update;
+  if v_webchat_session_id is null or v_widget_public_id is null or v_enabled_at_text is null then
+    return null;
+  end if;
+
+  begin
+    v_enabled_at := v_enabled_at_text::timestamptz;
+  exception when invalid_datetime_format or datetime_field_overflow then
+    return null;
+  end;
+  if v_source_created_at < v_enabled_at or v_message_created_at < v_enabled_at then
+    return null;
+  end if;
+
+  select m.id
+    into v_first_message_id
+    from public.messages m
+   where m.organization_id = p_organization_id
+     and m.conversation_id = v_source_conversation_id
+     and m.direction = 'inbound'
+     and coalesce(m.metadata ->> 'historico_importado', 'false') <> 'true'
+     and m.metadata ->> 'importacao_id' is null
+   order by m.created_at asc, m.id asc
+   limit 1;
+  if v_first_message_id is distinct from p_source_message_id then
+    return null;
+  end if;
+
+  select a.handoff_id
+    into v_existing_handoff_id
+    from public.webchat_auto_invites a
+   where a.organization_id = p_organization_id
+     and a.source_message_id = p_source_message_id;
+  if found then
+    select h.expires_at, h.webchat_channel_session_id, s.webchat_public_id
+      into v_existing_expires_at, v_existing_webchat_session_id, v_existing_widget_public_id
+      from public.webchat_handoffs h
+      join public.channel_sessions s
+        on s.organization_id = h.organization_id and s.id = h.webchat_channel_session_id
+     where h.organization_id = p_organization_id
+       and h.id = v_existing_handoff_id
+       and s.status = 'WORKING'
+       and s.archived_at is null
+       and s.metadata ->> 'webchat_auto_invite_on_first_contact' = 'true';
+    if found and v_existing_expires_at > clock_timestamp() then
+      return jsonb_build_object(
+        'status', 'reserved',
+        'handoff_id', v_existing_handoff_id,
+        'source_conversation_id', v_source_conversation_id,
+        'widget_public_id', v_existing_widget_public_id,
+        'expires_at', v_existing_expires_at
+      );
+    end if;
+    return jsonb_build_object('status', 'already_invited');
+  end if;
+
+  if exists (
+    with recursive aliases(id) as (
+      select v_contact_id
+      union all
+      select ct.id
+        from public.contacts ct
+        join aliases a on ct.is_merged_into = a.id
+       where ct.organization_id = p_organization_id
+    )
+    select 1
+      from public.webchat_auto_invites a
+     where a.organization_id = p_organization_id
+       and a.contact_id in (select id from aliases)
+  ) or exists (
+    with recursive aliases(id) as (
+      select v_contact_id
+      union all
+      select ct.id
+        from public.contacts ct
+        join aliases a on ct.is_merged_into = a.id
+       where ct.organization_id = p_organization_id
+    )
+    select 1
+      from public.webchat_handoffs h
+     where h.organization_id = p_organization_id
+       and h.contact_id in (select id from aliases)
+  ) then
+    return jsonb_build_object('status', 'already_invited');
+  end if;
+
+  begin
+    insert into public.webchat_handoffs (
+      id,
+      organization_id,
+      source_conversation_id,
+      contact_id,
+      webchat_channel_session_id,
+      token_hash,
+      expires_at
+    ) values (
+      v_handoff_id,
+      p_organization_id,
+      v_source_conversation_id,
+      v_contact_id,
+      v_webchat_session_id,
+      p_token_hash,
+      p_expires_at
+    );
+
+    insert into public.webchat_auto_invites (
+      organization_id,
+      contact_id,
+      source_conversation_id,
+      source_message_id,
+      handoff_id
+    ) values (
+      p_organization_id,
+      v_contact_id,
+      v_source_conversation_id,
+      p_source_message_id,
+      v_handoff_id
+    );
+  exception when unique_violation then
+    select a.handoff_id
+      into v_existing_handoff_id
+      from public.webchat_auto_invites a
+     where a.organization_id = p_organization_id
+       and a.source_message_id = p_source_message_id;
+    if found then
+      select h.expires_at, h.webchat_channel_session_id, s.webchat_public_id
+        into v_existing_expires_at, v_existing_webchat_session_id, v_existing_widget_public_id
+        from public.webchat_handoffs h
+        join public.channel_sessions s
+          on s.organization_id = h.organization_id and s.id = h.webchat_channel_session_id
+       where h.organization_id = p_organization_id
+         and h.id = v_existing_handoff_id
+         and s.status = 'WORKING'
+         and s.archived_at is null;
+      if found and v_existing_expires_at > clock_timestamp() then
+        return jsonb_build_object(
+          'status', 'reserved',
+          'handoff_id', v_existing_handoff_id,
+          'source_conversation_id', v_source_conversation_id,
+          'widget_public_id', v_existing_widget_public_id,
+          'expires_at', v_existing_expires_at
+        );
+      end if;
+    end if;
+    return jsonb_build_object('status', 'already_invited');
+  end;
+
+  update public.messages
+     set metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object(
+       'webchat_auto_invite_source', true,
+       'webchat_handoff_id', v_handoff_id
+     )
+   where organization_id = p_organization_id
+     and id = p_source_message_id;
+
+  return jsonb_build_object(
+    'status', 'reserved',
+    'handoff_id', v_handoff_id,
+    'source_conversation_id', v_source_conversation_id,
+    'widget_public_id', v_widget_public_id,
+    'expires_at', p_expires_at
+  );
+end;
+$$;
+
+revoke execute on function public.fn_webchat_auto_invite_reserve(uuid, uuid, text, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.fn_webchat_auto_invite_reserve(uuid, uuid, text, timestamptz)
+  to service_role;
+
+comment on table public.webchat_auto_invites is
+  'Registro privado e sem conteúdo de convites automáticos: no máximo um por contato/organização, mesmo após o link expirar.';
+
+notify pgrst, 'reload schema';
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria

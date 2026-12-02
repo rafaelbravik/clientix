@@ -352,6 +352,23 @@ async function processEvent(
     return 'processado';
   }
 
+  // A primeira resposta de uma conversa nova pode ser um convite automático ao
+  // WebChat. A reserva marca a mensagem antes de `pos-entrada` emitir este
+  // despacho; a releitura aqui fecha a corrida entre os dois consumidores.
+  const { rows: conviteWebchat } = await pool.query<{ convidado: boolean }>(
+    `select coalesce(metadata->>'webchat_auto_invite_source', 'false') = 'true' as convidado
+       from messages
+      where organization_id = $1 and id = $2 and conversation_id = $3`,
+    [event.organization_id, p.inbound_message_id, p.conversation_id],
+  );
+  if (conviteWebchat[0]?.convidado === true) {
+    log.info('drain: despacho de IA suprimido pela resposta inicial WebChat', {
+      event_id: event.id,
+      inbound_message_id: p.inbound_message_id,
+    });
+    return 'processado';
+  }
+
   // UMA VOZ: se o gatilho "cliente voltou" enrollaria neste inbound, o LLM
   // não responde por cima. Fail-open dentro do helper — consulta falha = turno segue.
   if (

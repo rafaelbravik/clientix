@@ -63,6 +63,7 @@ export {
   Play,
   SkipForward,
   Copy,
+  LinkSimple,
   DownloadSimple,
   Archive,
   // origem de uma captação de formulário (página, IP, link para o lead)

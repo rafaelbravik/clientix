@@ -91,8 +91,8 @@ describe("signed installer compatibility contract", () => {
     const telegramUserNoWebhookMigration = schemaManifest.migrations.find(
       (entry) => entry.sequence === 9068,
     );
-    expect(schemaManifest.schema_target).toBe("9068");
-    expect(schemaManifest.baseline.incorporated_through_sequence).toBe(9068);
+    expect(schemaManifest.schema_target).toBe("9070");
+    expect(schemaManifest.baseline.incorporated_through_sequence).toBe(9070);
     expect(webchatMigration).toMatchObject({
       file: "20261010120000_0511_webchat_widget_bootstrap.sql",
       version: "20261010120000",

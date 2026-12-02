@@ -36,6 +36,7 @@ import { cn } from "@/lib/utils";
 
 export interface ComposerHandle {
   focus: () => void;
+  insertReplyText: (body: string) => boolean;
 }
 
 /**
@@ -162,6 +163,19 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
 
   useImperativeHandle(ref, () => ({
     focus: () => taRef.current?.focus(),
+    insertReplyText: (body) => {
+      // Não converta uma nota com conteúdo em resposta: isso enviaria ao cliente
+      // texto que o atendente escreveu para uso interno.
+      if (mode === "note" && text.trim()) return false;
+      setMode("reply");
+      setText((current) => (current.trim() ? `${current.trimEnd()}\n\n${body}` : body));
+      setMenuDismissed(true);
+      requestAnimationFrame(() => {
+        taRef.current?.focus();
+        autoresize();
+      });
+      return true;
+    },
   }));
 
   // send/createNote fora do disable: o texto some na hora do envio; travar o campo

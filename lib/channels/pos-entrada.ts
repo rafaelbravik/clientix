@@ -54,6 +54,7 @@ import { ehContatoDoNumeroInterno } from "@/lib/escalacao/numero-interno-de-avis
 import { acelerarPipelineDeEventos } from "@/lib/dev/kick-local-pipeline";
 import { autorizarContatoParaIA } from "@/lib/ai/elegibilidade/autorizacao";
 import { casarCampanha, lerCampanhas } from "@/lib/ai/elegibilidade/campanha";
+import { reservarConviteAutomaticoWebchat } from "@/lib/channels/webchat-auto-invite";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -155,6 +156,30 @@ export async function aplicarEfeitosPosEntrada(
     messageId: entrada.messageId,
     texto: entrada.texto,
   });
+  try {
+    const convite = await reservarConviteAutomaticoWebchat(
+      admin,
+      entrada.organizationId,
+      entrada.messageId,
+    );
+    if (convite) {
+      logger.info("pos-entrada: convite inicial do WebChat reservado", {
+        organization_id: entrada.organizationId,
+        conversation_id: convite.sourceConversationId,
+        message_id: entrada.messageId,
+      });
+      // O consumidor message.received envia o link pela caixa de saída central.
+      // Não criar o evento de turno da IA para esta primeira resposta.
+      return;
+    }
+  } catch (err) {
+    logger.error("pos-entrada: reserva do convite WebChat falhou", {
+      organization_id: entrada.organizationId,
+      conversation_id: entrada.conversationId,
+      message_id: entrada.messageId,
+      error: err instanceof Error ? err.message : "unknown",
+    });
+  }
   await pedirDespachoDoAgente(admin, entrada);
 }
 
