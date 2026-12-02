@@ -10,6 +10,7 @@ const USER_A = randomUUID();
 const USER_B = randomUUID();
 const SOURCE_SESSION_B = randomUUID();
 const WEBCHAT_SESSION_B = randomUUID();
+const WEBCHAT_PUBLIC_ID_B = randomUUID();
 const CONTACT_B = randomUUID();
 const CONVERSATION_B = randomUUID();
 const HANDOFF_B = randomUUID();
@@ -27,11 +28,11 @@ beforeAll(() => {
       ('${USER_A}', '${ORG_A}', 'agent', now()),
       ('${USER_B}', '${ORG_B}', 'agent', now());
     insert into public.channel_sessions (
-      id, organization_id, provider, waha_session_name, webhook_secret_encrypted,
-      display_name, status
+      id, organization_id, provider, webchat_public_id, waha_session_name,
+      webhook_secret_encrypted, display_name, status
     ) values
-      ('${SOURCE_SESSION_B}', '${ORG_B}', 'waha', 'webchat-rls-${tag}', decode('00','hex'), 'Origem', 'WORKING'),
-      ('${WEBCHAT_SESSION_B}', '${ORG_B}', 'webchat', null, null, 'WebChat', 'WORKING');
+      ('${SOURCE_SESSION_B}', '${ORG_B}', 'waha', null, 'webchat-rls-${tag}', decode('00','hex'), 'Origem', 'WORKING'),
+      ('${WEBCHAT_SESSION_B}', '${ORG_B}', 'webchat', '${WEBCHAT_PUBLIC_ID_B}', null, null, 'WebChat', 'WORKING');
     insert into public.contacts (id, organization_id, display_name)
       values ('${CONTACT_B}', '${ORG_B}', 'Contato privado B');
     insert into public.conversations (
