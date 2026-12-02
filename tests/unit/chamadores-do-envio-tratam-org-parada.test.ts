@@ -33,6 +33,8 @@ const CHAMADORES: Record<string, string> = {
   "lib/campanhas/acoes.ts": "ação disparada da tela: o erro sobe para quem clicou, sem estado gravado",
   "lib/mcp/tools/messages.ts": "ferramenta MCP: o erro sobe ao cliente; o token da org parada já é recusado antes",
   "lib/mcp/tools/start-conversation.ts": "ferramenta MCP: o erro sobe ao cliente; o token da org parada já é recusado antes",
+  "workers/webchat-auto-invite.handler.ts":
+    "propaga OrgNaoOperanteError; naOrgParada='pula' impede convite para organização pausada",
 };
 
 const PORTA = "app/api/v1/messages/_handler.ts";
