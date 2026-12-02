@@ -152,6 +152,55 @@ describe("0511 · contrato de schema do WebChat", () => {
     );
   });
 
+  it("as RPCs de convite recusam usar conversa e mensagem de outro tenant", () => {
+    const orgA = newOrg();
+    const orgB = newOrg();
+    insertWebchat({ org: orgA, publicId: randomUUID() });
+    const sourceSessionB = insertSourceChannel(orgB);
+    const contactB = randomUUID();
+    sql(`
+      insert into public.contacts (id, organization_id, name, display_name, source)
+      values ('${contactB}', '${orgB}', 'Cliente B', 'Cliente B', 'webchat-rls');
+    `);
+
+    const conversationB = randomUUID();
+    const messageB = randomUUID();
+    insertSourceConversation({
+      org: orgB,
+      sessionId: sourceSessionB,
+      contactId: contactB,
+      conversationId: conversationB,
+      messageId: messageB,
+    });
+
+    const autoInvite = lastLine(sql(`
+      set role service_role;
+      select coalesce(
+        public.fn_webchat_auto_invite_reserve(
+          '${orgA}', '${messageB}', repeat('cd', 32), clock_timestamp() + interval '1 hour'
+        ) ->> 'status',
+        'NULL'
+      );
+    `));
+    expect(autoInvite).toBe("NULL");
+
+    const handoff = lastLine(sql(`
+      set role service_role;
+      select coalesce(
+        public.fn_webchat_handoff_issue(
+          '${orgA}', '${conversationB}', null, repeat('ef', 32), clock_timestamp() + interval '1 hour'
+        )::text,
+        'NULL'
+      );
+    `));
+    expect(handoff).toBe("NULL");
+    expect(sql(`
+      select
+        (select count(*) from public.webchat_auto_invites where organization_id in ('${orgA}','${orgB}')) || '|' ||
+        (select count(*) from public.webchat_handoffs where organization_id in ('${orgA}','${orgB}'));
+    `)).toBe("0|0");
+  });
+
   it("convida somente conversas iniciadas após o opt-in, uma vez por contato", () => {
     const org = newOrg();
     const widgetId = randomUUID();
