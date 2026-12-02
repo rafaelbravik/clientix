@@ -8,6 +8,7 @@ import { followupGatilhoRetornoHandler } from "@/lib/followup/gatilho-retorno.ha
  */
 
 import { aiResponseHandler } from "@/workers/ai-response-worker.handler";
+import { webchatAutoInviteHandler } from "@/workers/webchat-auto-invite.handler";
 import { aiSentimentHandler } from "@/workers/ai-sentiment-worker.handler";
 import { aiHandoffFromSentimentHandler } from "@/workers/ai-handoff-from-sentiment.handler";
 import { ragIndexerHandler } from "@/workers/rag-indexer.handler";
@@ -45,6 +46,9 @@ export function ensureHandlersRegistered(): void {
   // precisa rodar antes do LLM. Depois da reatividade, para o match_reply dos
   // fluxos já vivos ler a mensagem primeiro.
   registerHandler(followupGatilhoRetornoHandler);
+  // Reserva e envia o convite antes da resposta de IA legada. `pos-entrada`
+  // também marca a mensagem antes de emitir o despacho do agent-engine.
+  registerHandler(webchatAutoInviteHandler);
   registerHandler(aiResponseHandler);
   registerHandler(aiSentimentHandler);
   registerHandler(aiHandoffFromSentimentHandler);

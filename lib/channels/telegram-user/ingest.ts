@@ -53,6 +53,27 @@ export interface TelegramUserIngestResult {
   reason?: string;
 }
 
+async function buscarConversaDoContato(
+  admin: SupabaseClient,
+  organizationId: string,
+  contactId: string,
+  channelSessionId: string,
+) {
+  return admin
+    .from("conversations")
+    .select("id,status")
+    .eq("organization_id", organizationId)
+    .eq("contact_id", contactId)
+    .eq("channel_session_id", channelSessionId)
+    .eq("is_group", false)
+    // A constraint permite uma conversa 1:1 por contato/sessão durante toda a
+    // vida do registro. Conversas encerradas também precisam ser reutilizadas:
+    // filtrá-las aqui fazia o INSERT falhar com 23505 e descartava a mensagem.
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+}
+
 export async function ingestTelegramUserInbound(
   admin: SupabaseClient,
   opts: {
@@ -116,19 +137,26 @@ export async function ingestTelegramUserInbound(
     }
     contactId = novoContato.id;
   }
+  if (!contactId) return { status: "failed", reason: "contato_nao_resolvido" };
+  const resolvedContactId = contactId;
 
   // 2. Conversa
   let conversationId: string | null = null;
-  const { data: convExistente } = await admin
-    .from("conversations")
-    .select("id")
-    .eq("organization_id", orgId)
-    .eq("contact_id", contactId)
-    .eq("channel_session_id", opts.channelSessionId)
-    .is("service_closed_at", null)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const { data: convExistente, error: erroBuscaConversa } = await buscarConversaDoContato(
+    admin,
+    orgId,
+    resolvedContactId,
+    opts.channelSessionId,
+  );
+
+  if (erroBuscaConversa) {
+    logger.error("telegram_user: falha ao localizar conversa", {
+      organization_id: orgId,
+      channel_session_id: opts.channelSessionId,
+      error: erroBuscaConversa,
+    });
+    return { status: "failed", reason: "conversa: falha ao localizar" };
+  }
 
   if (convExistente) {
     conversationId = convExistente.id;
@@ -145,7 +173,7 @@ export async function ingestTelegramUserInbound(
       .from("conversations")
       .insert({
         organization_id: orgId,
-        contact_id: contactId,
+        contact_id: resolvedContactId,
         channel_session_id: opts.channelSessionId,
         channel: "telegram",
         provider_conversation_id: providerConversationId,
@@ -154,18 +182,56 @@ export async function ingestTelegramUserInbound(
       .select("id")
       .single();
 
-    if (erroConv || !novaConv) {
+    if (erroConv?.code === "23505") {
+      // Duas atualizações da mesma pessoa podem disputar o primeiro INSERT.
+      // O índice único é a última linha de defesa; depois do conflito, relê a
+      // conversa vencedora em vez de perder a mensagem recebida.
+      const { data: convDaCorrida, error: erroDaCorrida } = await buscarConversaDoContato(
+        admin,
+        orgId,
+        resolvedContactId,
+        opts.channelSessionId,
+      );
+      if (!erroDaCorrida && convDaCorrida) {
+        conversationId = convDaCorrida.id;
+      }
+    }
+
+    if (!conversationId && (erroConv || !novaConv)) {
       logger.error("telegram_user: falha ao criar conversa", { error: erroConv });
       return { status: "failed", reason: `conversa: ${erroConv?.message ?? "sem id"}` };
     }
-    conversationId = novaConv.id;
+    conversationId ??= novaConv?.id ?? null;
   }
 
-  if (!contactId || !conversationId) {
+  if (!conversationId) {
     return { status: "failed", reason: "contato_ou_conversa_nao_resolvida" };
   }
 
-  const resolvedContactId = contactId;
+  // Uma mensagem nova inicia ou retoma o atendimento. Esta RPC reabre de forma
+  // atômica conversas encerradas e mantém a revisão do serviço coerente; gravar
+  // status diretamente aqui ignoraria os locks e eventos de roteamento do banco.
+  const { data: serviceBoundary, error: erroInicioServico } = await admin.rpc(
+    "fn_service_begin" as never,
+    {
+      p_org: orgId,
+      p_contact: resolvedContactId,
+      p_session: opts.channelSessionId,
+    } as never,
+  );
+  const serviceConversationId =
+    serviceBoundary && typeof serviceBoundary === "object" && "conversation_id" in serviceBoundary
+      ? serviceBoundary.conversation_id
+      : null;
+  if (erroInicioServico || serviceConversationId !== conversationId) {
+    logger.error("telegram_user: falha ao iniciar atendimento", {
+      organization_id: orgId,
+      channel_session_id: opts.channelSessionId,
+      error: erroInicioServico,
+    });
+    return { status: "failed", reason: "atendimento: falha ao iniciar" };
+  }
+
   const resolvedConversationId = conversationId;
 
   // 3. Extração

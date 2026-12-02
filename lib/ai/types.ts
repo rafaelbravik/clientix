@@ -53,6 +53,7 @@ export type SkipReason =
   | "empty_inbound_body"
   | "duplicate_outbound"
   | "historical_import"
+  | "webchat_auto_invite"
   /**
    * A organização tem agente PUBLICADO, e quem responde publicado é o
    * agent-engine (issue #129). Este worker é o caminho pré-engine: ele não

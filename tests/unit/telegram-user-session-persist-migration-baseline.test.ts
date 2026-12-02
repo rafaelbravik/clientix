@@ -48,8 +48,8 @@ describe("migration 9068 — sessão Telegram User sem webhook", () => {
     };
     const entry = manifest.migrations.find((item) => item.sequence === 9068);
 
-    expect(manifest.schema_target).toBe("9068");
-    expect(manifest.baseline.incorporated_through_sequence).toBe(9068);
+    expect(manifest.schema_target).toBe("9070");
+    expect(manifest.baseline.incorporated_through_sequence).toBe(9070);
     expect(manifest.baseline.checksum).toBe(sha256(baseline));
     expect(manifest.baseline.size_bytes).toBe(baseline.byteLength);
     expect(entry).toMatchObject({

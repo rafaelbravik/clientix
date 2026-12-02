@@ -725,6 +725,7 @@ async function buildContext(input: BuildContextInput): Promise<GuardDecision> {
   if (msgErr) return skip("conversation_not_found", msgErr.message);
   if (!msg) return skip("conversation_not_found", "message not found");
   if (isHistoricalImportedMessage(msg)) return skip("historical_import");
+  if (msg.metadata?.webchat_auto_invite_source === true) return skip("webchat_auto_invite");
   if (msg.direction !== "inbound") return skip("duplicate_outbound");
   const inbound_body = (msg.body ?? "").trim();
   if (!inbound_body) return skip("empty_inbound_body");

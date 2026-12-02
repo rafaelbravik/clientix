@@ -262,6 +262,16 @@ const DECISOES: Record<string, Decisao> = {
     caminho: "gatilho",
     razao: "0494 (#1964): a LINHA e o estágio ficam (é o estado do negócio), mas next_action (texto) e qualification (jsonb) — texto livre que cita a pessoa — são zerados na virada de is_anonymized pelo gatilho fn_redigir_conversas_ao_anonimizar (a porta da 0391 que a app já usava em lib/lgpd/cascata.ts passo 7).",
   },
+  webchat_handoffs: {
+    decidida: "redigir",
+    caminho: "gatilho",
+    razao: "9070: o hash do link de transferência é uma credencial de uso único vinculada ao titular; a virada de is_anonymized apaga o convite e impede que um link ainda válido continue abrindo a conversa da pessoa.",
+  },
+  webchat_auto_invites: {
+    decidida: "redigir",
+    caminho: "gatilho",
+    razao: "9070: o marcador liga o contato ao envio do convite WebChat; a virada de is_anonymized o apaga junto com o hash de transferência, pois não deve reter identidade indireta após o pedido LGPD.",
+  },
   // ── manter: a linha e o conteúdo ficam, por decisão ───────────────────────
   before_send_traces: {
     decidida: "manter",

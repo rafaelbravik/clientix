@@ -38,6 +38,7 @@ import { followupGatilhoRetornoHandler } from "@/lib/followup/gatilho-retorno.ha
 import { followupReactivityHandler } from "@/lib/followup/reactivity.handler";
 import { avisoDeEtapaHandler } from "@/lib/leads/aviso-de-etapa.handler";
 import { webPushInboundHandler } from "@/lib/notifications/push.handler";
+import { webchatAutoInviteHandler } from "@/workers/webchat-auto-invite.handler";
 import { avisoDePropostaNoWhatsAppHandler } from "@/lib/propostas/aviso-no-whatsapp.handler";
 import { aiHandoffFromSentimentHandler } from "@/workers/ai-handoff-from-sentiment.handler";
 import { aiResponseHandler } from "@/workers/ai-response-worker.handler";
@@ -60,6 +61,7 @@ const RODA: EventHandler[] = [
 
 const PULA: EventHandler[] = [
   aiResponseHandler,
+  webchatAutoInviteHandler,
   aiSentimentHandler,
   aiHandoffFromSentimentHandler,
   ragIndexerHandler,

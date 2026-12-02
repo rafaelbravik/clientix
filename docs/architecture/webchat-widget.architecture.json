@@ -3,7 +3,7 @@
   "diagram_type": "architecture",
   "meta": {
     "title": "WebChat incorporável",
-    "subtitle": "Identidade pública resolve tenant; token curto limita a conversa",
+    "subtitle": "Identidade pública resolve tenant; convite inicial opcional vincula o contato exato",
     "output": "webchat-widget.html",
     "quality_profile": "standard"
   },
@@ -13,9 +13,9 @@
     { "id": "app", "label": "Aplicativo" },
     { "id": "db", "label": "Banco" }
   ],
-  "mainPath": ["settings", "loader", "iframe", "bootstrap", "session", "conversation", "inbound", "inbox", "reply", "adapter", "poll"],
+  "mainPath": ["settings", "loader", "iframe", "bootstrap", "session", "conversation", "inbound", "first-reply", "invite-link", "redeem-handoff", "poll"],
   "nodes": [
-    { "id": "settings", "lane": "operator", "col": 0, "type": "ui", "label": "Conexões: ativar ou desativar WebChat" },
+    { "id": "settings", "lane": "operator", "col": 0, "type": "ui", "label": "Conexões: WebChat e opt-in de convite único" },
     { "id": "loader", "lane": "app", "col": 1, "type": "route", "label": "GET /chat/widget.js: id público, botão e iframe" },
     { "id": "iframe", "lane": "visitor", "col": 2, "type": "ui", "label": "Iframe isolado do site externo" },
     { "id": "bootstrap", "lane": "app", "col": 3, "type": "route", "label": "Rate limit + token de conversa de 24h" },
@@ -28,7 +28,13 @@
     { "id": "reply", "lane": "app", "col": 10, "type": "service", "label": "Handler central de mensagens" },
     { "id": "adapter", "lane": "app", "col": 11, "type": "service", "label": "Adapter local sem transporte externo" },
     { "id": "poll", "lane": "visitor", "col": 12, "type": "route", "label": "Polling autenticado da conversa limitada" },
-    { "id": "audit", "lane": "db", "col": 13, "type": "database", "label": "Audit de configuração + trilha de mensagens" }
+    { "id": "audit", "lane": "db", "col": 13, "type": "database", "label": "Audit de configuração + trilha de mensagens" },
+    { "id": "first-reply", "lane": "app", "col": 14, "type": "service", "label": "message.received: reserva atômica antes do despacho da IA" },
+    { "id": "invite-ledger", "lane": "db", "col": 15, "type": "database", "label": "webchat_auto_invites: único por organização/contato" },
+    { "id": "handoff-record", "lane": "db", "col": 16, "type": "database", "label": "webchat_handoffs: hash único e validade de 24h" },
+    { "id": "invite-link", "lane": "visitor", "col": 17, "type": "ui", "label": "Primeira resposta pelo canal de origem; link no fragmento" },
+    { "id": "redeem-handoff", "lane": "app", "col": 18, "type": "route", "label": "Bootstrap resgata a chave de uso único e assina o token WebChat" },
+    { "id": "contact-history", "lane": "operator", "col": 19, "type": "ui", "label": "Ficha: conversas separadas por canal, filtradas pela RLS" }
   ],
   "edges": [
     { "from": "settings", "to": "session", "label": "admin + quota + audit; habilitar/desabilitar" },
@@ -53,6 +59,16 @@
     { "from": "session", "to": "audit", "label": "mudança administrativa registrada" },
     { "from": "inbound", "to": "audit", "label": "mensagem e falha de despacho correlacionadas" },
     { "from": "audit", "to": "inbox", "label": "mensagem/falha observável para a equipe" },
-    { "from": "inbox", "to": "settings", "label": "falha persistente leva operador a revisar estado" }
+    { "from": "inbox", "to": "settings", "label": "falha persistente leva operador a revisar estado" },
+    { "from": "settings", "to": "first-reply", "label": "opt-in desligado por padrão e carimbo de ativação" },
+    { "from": "inbound", "to": "first-reply", "label": "primeira mensagem de conversa nova e individual" },
+    { "from": "first-reply", "to": "invite-ledger", "label": "serializa e deduplica por organização/contato" },
+    { "from": "invite-ledger", "to": "handoff-record", "label": "reserva única e chave persistida somente como hash" },
+    { "from": "handoff-record", "to": "invite-link", "label": "URL expira em 24h e sai pelo canal de origem" },
+    { "from": "invite-link", "to": "redeem-handoff", "label": "chave no fragmento; remoção antes do POST" },
+    { "from": "redeem-handoff", "to": "handoff-record", "label": "valida widget, expiração e resgate único" },
+    { "from": "handoff-record", "to": "conversation", "label": "transação reutiliza/cria WebChat com o mesmo contato" },
+    { "from": "conversation", "to": "contact-history", "label": "threads por canal permanecem separadas e visíveis pela RLS" },
+    { "from": "conversation", "to": "inbox", "label": "mensagens WebChat seguem o fluxo normal do Inbox" }
   ]
 }
