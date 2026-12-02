@@ -90,6 +90,8 @@ function payload(patch: Partial<ExportPayload> = {}): ExportPayload {
   appointment_notices: [],
   lead_attachments: [],
     ...patch,
+    webchat_auto_invites: patch.webchat_auto_invites ?? [],
+    webchat_handoffs: patch.webchat_handoffs ?? [],
   };
 }
 
