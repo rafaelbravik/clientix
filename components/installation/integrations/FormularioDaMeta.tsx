@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import {
   rotacionarVerifyTokenDaMeta,
   updateMetaApp,
+  updateInstagramBusinessLogin,
   type UpdateMetaAppResult,
 } from "@/app/actions/settings/updateMetaApp";
 import {
@@ -44,6 +45,11 @@ interface Props {
   /** O par está no `.env` desta instalação (o piso de rollback). */
   readonly temNoAmbiente: boolean;
   readonly leituraFalhou: boolean;
+  readonly instagramAppId?: string | null;
+  readonly temInstagramSegredoSalvo?: boolean;
+  readonly instagramWebhookUrl?: string | null;
+  readonly instagramWebhookVerifyToken?: string | null;
+  readonly instagramOAuthRedirectUri?: string | null;
   /** Renderiza como seção dentro do painel unificado de integrações. */
   readonly compacto?: boolean;
 }
@@ -58,11 +64,18 @@ export function FormularioDaMeta({
   atualizadoEm,
   temNoAmbiente,
   leituraFalhou,
+  instagramAppId = null,
+  temInstagramSegredoSalvo = false,
+  instagramWebhookUrl = null,
+  instagramWebhookVerifyToken = null,
+  instagramOAuthRedirectUri = null,
   compacto = false,
 }: Props) {
   const t = useT();
   const router = useRouter();
   const [chave, setChave] = useState("");
+  const [instagramAppIdInput, setInstagramAppIdInput] = useState(instagramAppId ?? "");
+  const [instagramAppSecretInput, setInstagramAppSecretInput] = useState("");
   /**
    * O token recém-gerado vive SÓ aqui, na memória desta aba. Recarregar a página
    * o perde — e isso é o desenho, não um defeito: a tela diz para copiar agora e
@@ -73,6 +86,8 @@ export function FormularioDaMeta({
   const [ocupado, iniciar] = useTransition();
 
   const podeSalvar = chave.trim().length >= TAMANHO_MINIMO_DA_CHAVE;
+  const podeSalvarInstagram = /^\d{5,32}$/.test(instagramAppIdInput.trim()) &&
+    (instagramAppSecretInput.trim().length >= TAMANHO_MINIMO_DA_CHAVE || temInstagramSegredoSalvo);
 
   function motivoDaRecusa(r: Extract<UpdateMetaAppResult, { ok: false }>): string {
     if (ehRecusaDeEscrita(r.error)) return t(MENSAGEM_DA_RECUSA_DE_ESCRITA[r.error]);
@@ -85,6 +100,8 @@ export function FormularioDaMeta({
         return t("Cadastre a chave secreta do aplicativo primeiro. Sem ela o token não vale.");
       case "nada_para_salvar":
         return t("Nada mudou. Digite uma chave nova para substituir a atual.");
+      case "instagram_app_secret_obrigatorio":
+        return t("Cadastre o Instagram App Secret do Business Login para habilitar a conexão.");
       case "leitura_do_app_falhou":
         return t(
           "Não consegui conferir o que já está gravado, então nada foi alterado. Tente de novo em instantes.",
@@ -118,6 +135,24 @@ export function FormularioDaMeta({
     setConfirmandoTroca(false);
     iniciar(async () => {
       aoGravar(await rotacionarVerifyTokenDaMeta(), t("Token de verificação gerado."));
+    });
+  }
+
+  function salvarInstagram() {
+    iniciar(async () => {
+      const r = await updateInstagramBusinessLogin({
+        instagram_app_id: instagramAppIdInput.trim(),
+        ...(instagramAppSecretInput.trim() ? { instagram_app_secret: instagramAppSecretInput.trim() } : {}),
+      });
+      if (r.ok) {
+        setInstagramAppSecretInput("");
+        toast.success(t("Configuração do Login do Instagram salva."));
+        router.refresh();
+      } else if (r.error === "nada_para_salvar") {
+        toast.info(t("O App ID já está configurado."));
+      } else {
+        toast.error(motivoDaRecusa(r));
+      }
     });
   }
 
@@ -200,6 +235,100 @@ export function FormularioDaMeta({
           </span>
           <Button data-testid="meta-salvar" disabled={!podeSalvar || ocupado} onClick={salvar}>
             {ocupado ? t("Salvando…") : t("Salvar")}
+          </Button>
+        </div>
+      </Card>
+
+      <Card className="flex flex-col gap-4 p-4">
+        <div className="space-y-1">
+          <h2 className="font-medium">{t("Instagram Login para esta instalação")}</h2>
+          <p className="text-sm text-muted-foreground">
+            {t(
+              "As credenciais do Instagram Business Login são do proprietário da instalação. Cada empresa autoriza a própria conta profissional em Conexões.",
+            )}
+          </p>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="instagram-app-id">{t("Instagram App ID")}</Label>
+          <Input
+            id="instagram-app-id"
+            inputMode="numeric"
+            autoComplete="off"
+            value={instagramAppIdInput}
+            onChange={(event) => setInstagramAppIdInput(event.target.value.replace(/\D/g, ""))}
+            placeholder={t("Instagram App ID do Business Login")}
+          />
+          <p className="text-xs text-muted-foreground">
+            {t("Copie o Instagram App ID exibido em Instagram API › Business Login no painel da Meta.")}
+          </p>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="instagram-app-secret">{t("Instagram App Secret")}</Label>
+          <Input
+            id="instagram-app-secret"
+            type="password"
+            autoComplete="new-password"
+            value={instagramAppSecretInput}
+            onChange={(event) => setInstagramAppSecretInput(event.target.value)}
+            placeholder={temInstagramSegredoSalvo ? t("••••••••  (já cadastrado)") : t("Chave secreta do Business Login")}
+          />
+          <p className="text-xs text-muted-foreground">
+            {temInstagramSegredoSalvo
+              ? t("O Instagram App Secret já está guardado cifrado. Deixe em branco para mantê-lo, ou digite outro para substituir.")
+              : t("Use o App Secret do mesmo app exibido junto ao Instagram App ID. Ele é separado da chave Meta geral acima e fica cifrado.")}
+          </p>
+        </div>
+        {instagramWebhookUrl ? (
+          <div className="space-y-2 rounded-md border bg-muted/30 p-3">
+            <div className="space-y-1">
+              <Label>{t("Callback compartilhado do Instagram")}</Label>
+              <div className="flex items-center gap-2">
+                <Input readOnly value={instagramWebhookUrl} className="font-mono text-xs" />
+                <Button variant="outline" onClick={() => void copiar(instagramWebhookUrl)}>
+                  {t("Copiar")}
+                </Button>
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                "Cadastre este endereço no painel do app da Meta em Instagram › Webhooks. Ele precisa ser público e HTTPS. Ative os campos de mensagens e comentários; o app precisa estar em modo Live e ter permissões aprovadas para contas externas.",
+              )}
+            </p>
+            {instagramWebhookVerifyToken ? (
+              <div className="space-y-1">
+                <Label>{t("Token de verificação do Instagram")}</Label>
+                <div className="flex items-center gap-2">
+                  <Input readOnly value={instagramWebhookVerifyToken} className="font-mono text-xs" />
+                  <Button variant="outline" onClick={() => void copiar(instagramWebhookVerifyToken)}>
+                    {t("Copiar")}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {t("Use este valor no campo Token de verificação da Meta. Ele corresponde ao token aleatório no fim do endereço de callback; as entregas POST são validadas com o Instagram App Secret.")}
+                </p>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        {instagramOAuthRedirectUri ? (
+          <div className="space-y-2 rounded-md border bg-muted/30 p-3">
+            <div className="space-y-1">
+              <Label>{t("URL de retorno OAuth do Instagram")}</Label>
+              <div className="flex items-center gap-2">
+                <Input readOnly value={instagramOAuthRedirectUri} className="font-mono text-xs" />
+                <Button variant="outline" onClick={() => void copiar(instagramOAuthRedirectUri)}>
+                  {t("Copiar")}
+                </Button>
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+            {t("Adicione este endereço às URLs de redirecionamento permitidas em Instagram Business Login no painel Meta. Deve corresponder exatamente ao callback da instalação. Em produção, use o domínio público HTTPS; 127.0.0.1 não é acessível pela Meta.")}
+            </p>
+          </div>
+        ) : null}
+        <div className="flex justify-end">
+          <Button disabled={!podeSalvarInstagram || ocupado} onClick={salvarInstagram}>
+            {ocupado ? t("Salvando…") : t("Salvar configuração")}
           </Button>
         </div>
       </Card>

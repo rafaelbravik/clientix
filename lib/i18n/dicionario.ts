@@ -14661,6 +14661,67 @@ export const DICIONARIO: Traducoes = {
   "TikTok Direct conectado!": { es: "¡TikTok Direct conectado!" },
   "Falha ao conectar TikTok": { es: "Error al conectar TikTok" },
   "Instagram Direct": { es: "Instagram Direct" },
+  "Instagram conectado.": { es: "Instagram conectado." },
+  "Conta conectada; a inscrição do webhook ainda está pendente. O sistema tentará novamente.": {
+    es: "La cuenta está conectada; la suscripción al webhook sigue pendiente. El sistema lo intentará de nuevo.",
+  },
+  "Autorização do Instagram cancelada.": { es: "Se canceló la autorización de Instagram." },
+  "Não foi possível conectar a conta do Instagram. Confira as configurações do app e tente novamente.": {
+    es: "No se pudo conectar la cuenta de Instagram. Revisa la configuración de la aplicación e inténtalo de nuevo.",
+  },
+  "A conta conectou, mas a inscrição para receber mensagens ainda está pendente. O sistema tentará novamente automaticamente.": {
+    es: "La cuenta se conectó, pero la suscripción para recibir mensajes sigue pendiente. El sistema lo volverá a intentar automáticamente.",
+  },
+  "Não foi possível renovar o acesso do Instagram. Desconecte e conecte a conta novamente para continuar recebendo e enviando mensagens.": {
+    es: "No se pudo renovar el acceso a Instagram. Desconecta y vuelve a conectar la cuenta para seguir recibiendo y enviando mensajes.",
+  },
+  "Renovação do acesso prevista para": { es: "Acceso previsto para renovarse el" },
+  "Instagram desconectado.": { es: "Instagram desconectado." },
+  "Não foi possível desconectar o Instagram.": { es: "No se pudo desconectar Instagram." },
+  "Conecte a conta profissional autorizando o aplicativo da instalação. Cada empresa mantém a própria conta e o próprio token.": {
+    es: "Conecta la cuenta profesional autorizando la aplicación de la instalación. Cada empresa conserva su propia cuenta y su propio token.",
+  },
+  "Abrindo Instagram…": { es: "Abriendo Instagram…" },
+  "Conectar com Instagram": { es: "Conectar con Instagram" },
+  "O proprietário da instalação precisa configurar o Instagram App ID e a chave secreta em Integrações antes de conectar contas.": {
+    es: "El propietario de la instalación debe configurar el Instagram App ID y la clave secreta en Integraciones antes de conectar cuentas.",
+  },
+  "Atualizar status": { es: "Actualizar estado" },
+  "Cadastre o Instagram App Secret do Business Login para habilitar a conexão.": {
+    es: "Registra el Instagram App Secret de Business Login para habilitar la conexión.",
+  },
+  "Configuração do Login do Instagram salva.": { es: "Se guardó la configuración de inicio de sesión de Instagram." },
+  "O App ID já está configurado.": { es: "El App ID ya está configurado." },
+  "Instagram Login para esta instalação": { es: "Inicio de sesión de Instagram para esta instalación" },
+  "As credenciais do Instagram Business Login são do proprietário da instalação. Cada empresa autoriza a própria conta profissional em Conexões.": {
+    es: "Las credenciales de Instagram Business Login pertenecen al propietario de la instalación. Cada empresa autoriza su propia cuenta profesional en Conexiones.",
+  },
+  "Instagram App ID": { es: "Instagram App ID" },
+  "Instagram App ID do Business Login": { es: "Instagram App ID de Business Login" },
+  "Copie o Instagram App ID exibido em Instagram API › Business Login no painel da Meta.": {
+    es: "Copia el Instagram App ID que aparece en Instagram API › Business Login en el panel de Meta.",
+  },
+  "Instagram App Secret": { es: "Instagram App Secret" },
+  "••••••••  (já cadastrado)": { es: "••••••••  (ya registrado)" },
+  "Chave secreta do Business Login": { es: "Clave secreta de Business Login" },
+  "O Instagram App Secret já está guardado cifrado. Deixe em branco para mantê-lo, ou digite outro para substituir.": {
+    es: "El Instagram App Secret ya está guardado cifrado. Déjalo en blanco para conservarlo o escribe otro para reemplazarlo.",
+  },
+  "Use o App Secret do mesmo app exibido junto ao Instagram App ID. Ele é separado da chave Meta geral acima e fica cifrado.": {
+    es: "Usa el App Secret de la misma aplicación que aparece junto al Instagram App ID. Es distinto de la clave general de Meta y se guarda cifrado.",
+  },
+  "Callback compartilhado do Instagram": { es: "Callback compartido de Instagram" },
+  "Cadastre este endereço no painel do app da Meta em Instagram › Webhooks. Ele precisa ser público e HTTPS. Ative os campos de mensagens e comentários; o app precisa estar em modo Live e ter permissões aprovadas para contas externas.": {
+    es: "Registra esta dirección en el panel de la aplicación de Meta, en Instagram › Webhooks. Debe ser pública y usar HTTPS. Activa los campos de mensajes y comentarios; la aplicación debe estar en modo Live y tener permisos aprobados para cuentas externas.",
+  },
+  "Token de verificação do Instagram": { es: "Token de verificación de Instagram" },
+  "Use este valor no campo Token de verificação da Meta. Ele corresponde ao token aleatório no fim do endereço de callback; as entregas POST são validadas com o Instagram App Secret.": {
+    es: "Usa este valor en el campo Token de verificación de Meta. Corresponde al token aleatorio al final de la dirección de callback; las entregas POST se validan con el Instagram App Secret.",
+  },
+  "URL de retorno OAuth do Instagram": { es: "URL de retorno OAuth de Instagram" },
+  "Adicione este endereço às URLs de redirecionamento permitidas em Instagram Business Login no painel Meta. Deve corresponder exatamente ao callback da instalação. Em produção, use o domínio público HTTPS; 127.0.0.1 não é acessível pela Meta.": {
+    es: "Añade esta dirección a las URL de redirección permitidas en Instagram Business Login, en el panel de Meta. Debe coincidir exactamente con el callback de la instalación. En producción, usa el dominio público con HTTPS; Meta no puede acceder a 127.0.0.1.",
+  },
   "URL do Webhook copiada!": { es: "¡URL del Webhook copiada!" },
   "Desconectar Instagram?": { es: "¿Desconectar Instagram?" },
   "ID da Conta Instagram Business": { es: "ID de la Cuenta de Instagram Business" },

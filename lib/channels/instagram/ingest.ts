@@ -200,6 +200,7 @@ export async function ingestInstagramWebhook(
             channelSessionId: session.id,
             instagramAccountId: accountId,
             token: creds.token,
+            apiBaseUrl: creds.apiBaseUrl,
             commentId: change.value.id,
             postId: change.value.post?.id || "",
             commentText: change.value.text || "",

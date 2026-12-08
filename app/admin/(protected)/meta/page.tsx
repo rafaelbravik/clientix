@@ -1,8 +1,11 @@
 import { notFound } from "next/navigation";
+import { headers } from "next/headers";
 
 import { loadAuthUser } from "@/lib/auth/server";
 import { requirePlatformOwner } from "@/lib/auth/requirePlatformAdmin";
 import { appDaMetaDoAmbiente } from "@/lib/channels/meta/app";
+import { env } from "@/lib/env";
+import { origemLocalDosCabecalhos } from "@/lib/agenda/google/config";
 import { tagDeIdioma } from "@/lib/i18n/datas";
 import type { Idioma } from "@/lib/i18n/idiomas";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -51,7 +54,7 @@ export default async function Page() {
   // anon/authenticated): o admin client é o único caminho.
   const { data, error } = await createAdminClient()
     .from("platform_meta_app")
-    .select("app_secret_encrypted, verify_token_encrypted, verify_token_created_at, updated_at")
+    .select("*")
     .eq("id", 1)
     .maybeSingle();
 
@@ -60,12 +63,17 @@ export default async function Page() {
     verify_token_encrypted: string | null;
     verify_token_created_at: string | null;
     updated_at: string | null;
+    instagram_app_id?: string | null;
+    instagram_app_secret_encrypted?: string | null;
+    instagram_webhook_path_token?: string | null;
   } | null;
 
   // O `.env` é o piso de rollback (`lib/channels/meta/app.ts`). Dizer que ele
   // existe é o que torna a precedência visível: sem isto, quem tem o par no
   // arquivo abre a tela vazia e conclui que o canal oficial não recebe nada.
   const doAmbiente = appDaMetaDoAmbiente();
+  const cabecalhos = await headers();
+  const origem = origemLocalDosCabecalhos(cabecalhos) ?? env.NEXT_PUBLIC_APP_URL;
 
   return (
     <FormularioDaMeta
@@ -77,6 +85,13 @@ export default async function Page() {
       // Leitura que falhou não pode virar "nunca configurado": essa frase
       // levaria o dono a gerar um token por cima do que já está colado na Meta.
       leituraFalhou={Boolean(error)}
+      instagramAppId={linha?.instagram_app_id ?? null}
+      temInstagramSegredoSalvo={Boolean(linha?.instagram_app_secret_encrypted)}
+      instagramWebhookUrl={linha?.instagram_webhook_path_token
+        ? `${origem.replace(/\/+$/, "")}/api/v1/webhooks/channel/${linha.instagram_webhook_path_token}`
+        : null}
+      instagramWebhookVerifyToken={linha?.instagram_webhook_path_token ?? null}
+      instagramOAuthRedirectUri={`${origem.replace(/\/+$/, "")}/api/v1/channels/instagram/oauth/callback`}
     />
   );
 }

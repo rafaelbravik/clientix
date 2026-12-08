@@ -1,6 +1,7 @@
 /**
- * O app da Meta DESTA INSTALAÇÃO — o App Secret que assina a entrega e o verify
- * token que responde ao handshake do webhook.
+ * As credenciais da API Oficial da Meta DESTA INSTALAÇÃO — o App Secret que
+ * assina suas entregas e o verify token do webhook. O Instagram Business Login
+ * tem App ID/Secret próprios, resolvidos da mesma linha e cifrados à parte.
  *
  * ─── Por que INSTALAÇÃO, e não organização ──────────────────────────────────
  *
@@ -50,6 +51,9 @@ import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
 export interface AppDaMetaEmVigor {
   readonly appSecret: string | null;
   readonly verifyToken: string | null;
+  readonly instagramAppId: string | null;
+  readonly instagramAppSecret: string | null;
+  readonly instagramWebhookPathToken: string | null;
 }
 
 /** Os nomes das variáveis, para a tela poder dizer exatamente o que falta. */
@@ -74,7 +78,13 @@ export function appDaMetaDoAmbiente(
   // decisão de `metaPodeReceber` (`lib/channels/meta/webhook.ts`).
   const appSecret = texto(source.META_APP_SECRET);
   const verifyToken = texto(source.META_WEBHOOK_VERIFY_TOKEN);
-  return { appSecret: appSecret || null, verifyToken: verifyToken || null };
+  return {
+    appSecret: appSecret || null,
+    verifyToken: verifyToken || null,
+    instagramAppId: null,
+    instagramAppSecret: null,
+    instagramWebhookPathToken: null,
+  };
 }
 
 /**
@@ -105,6 +115,9 @@ export function invalidarAppDaMeta(): void {
 interface LinhaDoApp {
   app_secret_encrypted: string | null;
   verify_token_encrypted: string | null;
+  instagram_app_id?: string | null;
+  instagram_app_secret_encrypted?: string | null;
+  instagram_webhook_path_token?: string | null;
 }
 
 /** Nunca lança: devolve `null` quando não há linha utilizável. */
@@ -112,7 +125,7 @@ async function linhaDoBanco(): Promise<LinhaDoApp | null> {
   try {
     const { data, error } = await createAdminClient()
       .from("platform_meta_app")
-      .select("app_secret_encrypted, verify_token_encrypted")
+      .select("app_secret_encrypted, verify_token_encrypted, instagram_app_id, instagram_app_secret_encrypted, instagram_webhook_path_token" as never)
       .eq("id", 1)
       .maybeSingle();
     // Clone que ainda não aplicou a 0257 devolve 42P01 aqui. Isso NÃO é erro
@@ -152,7 +165,13 @@ async function parDoBanco(linha: LinhaDoApp | null): Promise<AppDaMetaEmVigor | 
     logger.warn("[meta.app] credencial do banco não decifrou; vale o .env inteiro");
     return null;
   }
-  return { appSecret, verifyToken };
+  return {
+    appSecret,
+    verifyToken,
+    instagramAppId: texto(linha?.instagram_app_id) || null,
+    instagramAppSecret: null,
+    instagramWebhookPathToken: texto(linha?.instagram_webhook_path_token) || null,
+  };
 }
 
 /**
@@ -166,9 +185,28 @@ export async function appDaMeta(): Promise<AppDaMetaEmVigor> {
   const memo = globalThis.__memoDoAppDaMeta;
   if (memo && memo.expiraEm > Date.now()) return memo.valor;
 
-  const valor = (await parDoBanco(await linhaDoBanco())) ?? appDaMetaDoAmbiente();
+  const linha = await linhaDoBanco();
+  // App ID e path token não são segredos nem fazem parte do par HMAC. Podem
+  // vir do banco mesmo quando o par secreto continua no .env (piso de rollback).
+  // App Secret e verify token, por outro lado, seguem vindo juntos de uma fonte.
+  const par = await parDoBanco(linha);
+  const base = par ?? appDaMetaDoAmbiente();
+  const valor: AppDaMetaEmVigor = {
+    ...base,
+    instagramAppId: texto(linha?.instagram_app_id) || null,
+    instagramAppSecret: await decifrarSegredoInstagram(linha),
+    instagramWebhookPathToken: texto(linha?.instagram_webhook_path_token) || null,
+  };
   globalThis.__memoDoAppDaMeta = { valor, expiraEm: Date.now() + TTL_MS };
   return valor;
+}
+
+async function decifrarSegredoInstagram(linha: LinhaDoApp | null): Promise<string | null> {
+  const cifrado = texto(linha?.instagram_app_secret_encrypted);
+  if (!cifrado) return null;
+  const segredo = texto(await decryptWebhookSecret(createAdminClient(), cifrado));
+  if (!segredo) logger.warn("[meta.app] Instagram App Secret não pôde ser decifrado");
+  return segredo || null;
 }
 
 /**

@@ -51,7 +51,7 @@ export const instagramAdapter: ChannelAdapter = {
     }
 
     try {
-      const acc = await instagramGetAccount(creds.token, creds.accountId);
+      const acc = await instagramGetAccount(creds.token, creds.accountId, creds.apiBaseUrl);
       return {
         reachable: true,
         status: acc.id ? "WORKING" : "FAILED",
@@ -97,6 +97,7 @@ export const instagramAdapter: ChannelAdapter = {
         envelope.to,
         mediaType,
         envelope.media.url,
+        creds.apiBaseUrl,
       );
       return { externalId: res.messageId };
     }
@@ -106,6 +107,7 @@ export const instagramAdapter: ChannelAdapter = {
       creds.accountId,
       envelope.to,
       envelope.body ?? "",
+      creds.apiBaseUrl,
     );
 
     return { externalId: res.messageId };

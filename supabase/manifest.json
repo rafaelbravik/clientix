@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "generated_at": "2026-12-01T20:07:46Z",
-  "schema_target": "9070",
+  "generated_at": "2026-12-08T17:15:54.612Z",
+  "schema_target": "9071",
   "baseline": {
     "file": "baseline.sql",
-    "checksum": "84d44f1700393d82233774261cb39ab1369f48bda6a51d82ac3ed3a163517f82",
-    "size_bytes": 2609376,
-    "incorporated_through_sequence": 9070
+    "checksum": "4cd977fa75d8f6d9f44a5470e566bf29e750b803c45a020c73464a3b2acf3705",
+    "size_bytes": 2611772,
+    "incorporated_through_sequence": 9071
   },
   "migrations": [
     {
@@ -3545,7 +3545,16 @@
       "checksum": "b58e5581d413934c41bf3c97e96339efc82a237bf53ed4e43290ea8a01bf57f3",
       "transactional": true,
       "size_bytes": 10919
+    },
+    {
+      "file": "20261208120000_9071_instagram_business_login.sql",
+      "version": "20261208120000",
+      "sequence": 9071,
+      "slug": "instagram_business_login",
+      "checksum": "4fa9bcf38e3aaf4f45df3c58a2e8ee38c52953fdbf36d7db3efef18f46458c5e",
+      "transactional": true,
+      "size_bytes": 2574
     }
   ],
-  "updated_at": "2026-12-01T20:46:27Z"
+  "updated_at": "2026-12-08T17:15:54.612Z"
 }

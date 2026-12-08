@@ -524,6 +524,7 @@ To re-apply on a fresh Supabase project, replay the migrations in version order 
 | `20261126220000` | `9068_telegram_user_no_webhook_secret` | Isenta `telegram_user` da constraint de segredo de webhook: sessões MTProto não recebem webhooks e passam a ser persistidas sem um segredo inexistente. |
 | `20261201150000` | `9069_webchat_contact_handoff` | Permite continuar um atendimento no WebChat com o contato exato da conversa de origem, usando convite de uso único com validade de 24 horas; mantém mensagens e conversas separadas por canal e registra o histórico de atendimentos na ficha do contato. |
 | `20261201170000` | `9070_webchat_auto_invite` | Envia, se a empresa ativar a opção, um convite único ao WebChat na primeira resposta de conversas individuais iniciadas depois do opt-in; registra a reserva por contato, impede repetição, mantém RPC/tabelas server-only e apaga convite/hash quando o contato é anonimizado pela LGPD. |
+| `20261208120000` | `9071_instagram_business_login` | Instagram App ID e Instagram App Secret cifrado, separados das credenciais da API Oficial da Meta; o App Secret do Instagram troca o código OAuth e assina os webhooks. Endpoint compartilhado no escopo da instalação (token aleatório também usado no handshake); autorização OAuth e tokens de longa duração por tenant; nonce de uso único para o retorno OAuth e estado de inscrição em webhook por conta profissional. |
 
 
 

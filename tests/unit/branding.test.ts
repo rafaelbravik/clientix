@@ -853,6 +853,21 @@ const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
     categoria: "PLATAFORMA",
     motivo: "host reconhecido como rede social, que não é site próprio na auditoria de prospects; não é endpoint chamado pelo produto nesta wave.",
   },
+  "graph.instagram.com": {
+    categoria: "FORNECEDOR",
+    motivo:
+      "endpoint da Instagram Graph API usado para consultar o perfil profissional e os dados da conta autorizada pela organização; é destino de chamada do OAuth Instagram Business Login.",
+  },
+  "api.instagram.com": {
+    categoria: "FORNECEDOR",
+    motivo:
+      "endpoint de troca de código OAuth do Instagram Business Login; é um destino de chamada do fornecedor, não um endereço controlado pelo tenant.",
+  },
+  "www.instagram.com": {
+    categoria: "FORNECEDOR",
+    motivo:
+      "página de autorização OAuth do Instagram Business Login, aberta no navegador durante a conexão da conta profissional.",
+  },
   "jotform.com": {
     categoria: "PLATAFORMA",
     motivo: "host reconhecido apenas como formulário hospedado na auditoria de sites; a aplicação não envia requests a esse domínio.",

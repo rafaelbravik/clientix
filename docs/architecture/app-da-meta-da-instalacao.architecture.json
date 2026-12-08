@@ -3,7 +3,7 @@
   "diagram_type": "architecture",
   "meta": {
     "title": "App da Meta da instalação",
-    "subtitle": "Chave secreta e token de verificação cadastrados pela tela, com o .env como reserva",
+    "subtitle": "Credenciais compartilhadas da Meta e Instagram Login da instalação, com contas por tenant",
     "output": "app-da-meta-da-instalacao.html",
     "quality_profile": "standard"
   },
@@ -13,7 +13,7 @@
     { "id": "banco", "label": "Persistência" },
     { "id": "externo", "label": "Meta" }
   ],
-  "mainPath": ["telaOwner", "action", "tabela", "resolvedor", "webhook", "meta"],
+  "mainPath": ["telaOwner", "action", "tabela", "resolvedor", "oauthConnect", "instagram", "oauthCallback", "channelSession", "instagramWebhook"],
   "nodes": [
     {
       "id": "telaOwner",
@@ -27,7 +27,7 @@
       "lane": "servidor",
       "col": 2,
       "type": "service",
-      "label": "updateMetaApp / rotacionarVerifyTokenDaMeta (Platform Owner + MFA)"
+      "label": "Credenciais da instalação (Platform Owner + MFA), Instagram e API Oficial separados"
     },
     {
       "id": "tabela",
@@ -55,14 +55,14 @@
       "lane": "servidor",
       "col": 5,
       "type": "route",
-      "label": "GET|POST /api/v1/webhooks/meta/[token]"
+      "label": "GET|POST /api/v1/webhooks/channel/{token}"
     },
     {
       "id": "meta",
       "lane": "externo",
       "col": 5,
       "type": "external",
-      "label": "Painel e entregas da Meta"
+      "label": "Painel da Meta, Instagram Business Login e entregas assinadas"
     },
     {
       "id": "conexoes",
@@ -78,11 +78,53 @@
       "type": "database",
       "label": "api_audit_log / platform_meta_app.updated | verify_token_rotated"
     },
-    { "id": "auditTela", "lane": "operador", "col": 2, "type": "frontend", "label": "/admin/audit" }
+    { "id": "auditTela", "lane": "operador", "col": 2, "type": "frontend", "label": "/admin/audit" },
+    {
+      "id": "oauthConnect",
+      "lane": "servidor",
+      "col": 5,
+      "type": "route",
+      "label": "GET /api/v1/channels/instagram/oauth/connect — admin do tenant + state e cookie Lax assinados"
+    },
+    {
+      "id": "instagram",
+      "lane": "externo",
+      "col": 6,
+      "type": "external",
+      "label": "Instagram Business Login — consentimento, troca de código, webhook e API graph.instagram.com"
+    },
+    {
+      "id": "oauthCallback",
+      "lane": "servidor",
+      "col": 5,
+      "type": "route",
+      "label": "GET /api/v1/channels/instagram/oauth/callback — state, cookie e nonce de uso único"
+    },
+    {
+      "id": "channelSession",
+      "lane": "banco",
+      "col": 6,
+      "type": "database",
+      "label": "channel_sessions — uma conta e token cifrado por tenant, com expiração e inscrição de webhook"
+    },
+    {
+      "id": "instagramWebhook",
+      "lane": "servidor",
+      "col": 7,
+      "type": "route",
+      "label": "POST /api/v1/webhooks/channel/{token-instalação} — valida HMAC Instagram e separa o lote pelo ID da conta"
+    },
+    {
+      "id": "instagramMaintenance",
+      "lane": "servidor",
+      "col": 7,
+      "type": "service",
+      "label": "Cron /api/v1/cron/instagram-maintenance — renova tokens e repete inscrições pendentes"
+    }
   ],
   "edges": [
     { "id": "e1", "from": "telaOwner", "to": "action", "label": "salva chave / gera token" },
-    { "id": "e2", "from": "action", "to": "tabela", "label": "upsert cifrado" },
+    { "id": "e2", "from": "action", "to": "tabela", "label": "grava campos alterados sem zerar credenciais irmãs" },
     {
       "id": "e3",
       "from": "action",
@@ -99,7 +141,7 @@
       "label": "piso quando o banco não tem par"
     },
     { "id": "e8", "from": "resolvedor", "to": "webhook", "label": "handshake e assinatura" },
-    { "id": "e9", "from": "meta", "to": "webhook", "label": "verify token + entregas assinadas" },
+    { "id": "e9", "from": "meta", "to": "webhook", "label": "token aleatório no handshake; entregas assinadas pelo Instagram App Secret" },
     {
       "id": "e10",
       "from": "resolvedor",
@@ -112,6 +154,17 @@
       "to": "telaOwner",
       "label": "link para quem administra a instalação"
     },
-    { "id": "e12", "from": "telaOwner", "to": "meta", "label": "operador cola o token no painel" }
+    { "id": "e12", "from": "telaOwner", "to": "meta", "label": "proprietário cadastra App ID, webhook e redirect URI" },
+    { "id": "e13", "from": "resolvedor", "to": "oauthConnect", "label": "Instagram App ID e Instagram App Secret" },
+    { "id": "e14", "from": "conexoes", "to": "oauthConnect", "label": "administrador da empresa inicia autorização" },
+    { "id": "e15", "from": "oauthConnect", "to": "instagram", "label": "consentimento com redirect URI e state assinado" },
+    { "id": "e16", "from": "instagram", "to": "oauthCallback", "label": "code + state; token longo trocado no servidor" },
+    { "id": "e17", "from": "oauthCallback", "to": "channelSession", "label": "token cifrado, conta profissional, expiração e nonce consumido" },
+    { "id": "e18", "from": "channelSession", "to": "instagramWebhook", "label": "ID da conta liga evento à organização" },
+    { "id": "e19", "from": "instagram", "to": "instagramWebhook", "label": "lote assinado pelo Instagram App Secret" },
+    { "id": "e20", "from": "tabela", "to": "instagramWebhook", "label": "Instagram App Secret valida HMAC; path token autentica e conclui o handshake" },
+    { "id": "e21", "from": "channelSession", "to": "instagramMaintenance", "label": "tokens próximos do vencimento e assinaturas pendentes" },
+    { "id": "e22", "from": "instagramMaintenance", "to": "instagram", "label": "refresh_access_token e subscribed_apps" },
+    { "id": "e23", "from": "oauthCallback", "to": "audit", "label": "conexão registrada sem tokens nem segredos" }
   ]
 }

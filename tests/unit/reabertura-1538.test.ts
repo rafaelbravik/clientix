@@ -187,12 +187,13 @@ describe("a tripla da migration 0425 — coluna, FK e registro", () => {
     expect(baseline).toContain("idx_crm_leads_retomado_de_lead");
   });
 
-  it("o MANIFEST registra, e os tipos gerados têm a coluna nos TRÊS blocos", () => {
+  it("o MANIFEST registra, e os tipos gerados têm a coluna nos três blocos e na relação", () => {
     const manifest = readFileSync(join(raiz, "supabase", "migrations", "MANIFEST.md"), "utf8");
     expect(manifest).toContain("0425_retomada_como_novo_negocio");
 
     const tipos = readFileSync(join(raiz, "lib", "database.types.ts"), "utf8");
-    const ocorrencias = tipos.split("retomado_de_lead_id").length - 1;
-    expect(ocorrencias).toBe(3);
+    const campos = tipos.match(/^\s+retomado_de_lead_id\??: /gm) ?? [];
+    expect(campos).toHaveLength(3);
+    expect(tipos).toContain('columns: ["retomado_de_lead_id"]');
   });
 });
