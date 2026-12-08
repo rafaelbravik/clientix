@@ -67,6 +67,7 @@ function internalProofPayload(
   sessionId: string,
   provider: string,
   rawBody: string,
+  signatureRawBody: string,
   headers: Headers,
   secret: string | null,
 ): string {
@@ -74,18 +75,19 @@ function internalProofPayload(
   headers.forEach((value, key) => entries.push([key, value]));
   entries.sort(([a], [b]) => a.localeCompare(b));
   const secretDigest = secret === null ? null : createHash("sha256").update(secret).digest("hex");
-  return JSON.stringify([sessionId, provider, rawBody, entries, secretDigest]);
+  return JSON.stringify([sessionId, provider, rawBody, signatureRawBody, entries, secretDigest]);
 }
 
 function createInternalSignatureProof(
   sessionId: string,
   provider: string,
   rawBody: string,
+  signatureRawBody: string,
   headers: Headers,
   secret: string | null,
 ): string {
   return createHmac("sha256", INTERNAL_PROOF_KEY)
-    .update(internalProofPayload(sessionId, provider, rawBody, headers, secret))
+    .update(internalProofPayload(sessionId, provider, rawBody, signatureRawBody, headers, secret))
     .digest("hex");
 }
 
@@ -93,12 +95,13 @@ function verifyInternalSignatureProof(
   sessionId: string,
   provider: string,
   rawBody: string,
+  signatureRawBody: string,
   headers: Headers,
   secret: string | null,
   proof?: string | null,
 ): boolean {
   if (!proof || typeof proof !== "string") return false;
-  const expected = createInternalSignatureProof(sessionId, provider, rawBody, headers, secret);
+  const expected = createInternalSignatureProof(sessionId, provider, rawBody, signatureRawBody, headers, secret);
   const proofBytes = Buffer.from(proof, "utf8");
   const expectedBytes = Buffer.from(expected, "utf8");
   if (proofBytes.length !== expectedBytes.length) return false;
@@ -123,6 +126,8 @@ export interface InboundWebhookInput {
   headers: Headers;
   /** Segredo já decifrado pela rota, ou null quando não foi possível. */
   secret: string | null;
+  /** Corpo original assinado quando a rota separa um lote por conta/tenant. */
+  signatureRawBody?: string;
   /** Prova interna emitida somente após verificar a assinatura externa. */
   internalSignatureProof?: string;
 }
@@ -214,13 +219,14 @@ export function verifyAndCreateInternalSignatureProof(
   rawBody: string,
   headers: Headers,
   secret: string | null,
+  signatureRawBody = rawBody,
 ): { valid: true; proof: string } | { valid: false; proof: null } {
-  if (!verifyInboundWebhookSignature(provider, rawBody, headers, secret)) {
+  if (!verifyInboundWebhookSignature(provider, signatureRawBody, headers, secret)) {
     return { valid: false, proof: null };
   }
   return {
     valid: true,
-    proof: createInternalSignatureProof(sessionId, provider, rawBody, headers, secret),
+    proof: createInternalSignatureProof(sessionId, provider, rawBody, signatureRawBody, headers, secret),
   };
 }
 
@@ -256,6 +262,35 @@ export function verifyAndCreateInternalSignatureProof(
  * seria escolher por palpite a caixa de entrada.
  */
 export async function inboundPayloadBelongsToSession(admin: SupabaseClient, input: InboundWebhookInput): Promise<boolean> {
+  if (input.session.provider === CHANNEL_PROVIDER_INSTAGRAM) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(input.rawBody);
+    } catch {
+      return false;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+    const entries = (parsed as Record<string, unknown>).entry;
+    if (!Array.isArray(entries) || entries.length === 0) return false;
+    const accountIds = entries.flatMap((entry) => {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+      const id = (entry as Record<string, unknown>).id;
+      return typeof id === "string" && id.length > 0 ? [id] : [];
+    });
+    if (accountIds.length !== entries.length) return false;
+
+    const { data, error } = await admin
+      .from("channel_sessions")
+      .select("instagram_account_id")
+      .eq("organization_id", input.session.organization_id)
+      .eq("id", input.session.id)
+      .eq("provider", CHANNEL_PROVIDER_INSTAGRAM)
+      .is("archived_at", null)
+      .maybeSingle();
+    if (error) throw new Error("instagram_session_lookup_failed");
+    const accountId = (data as { instagram_account_id?: string | null } | null)?.instagram_account_id;
+    return Boolean(accountId && accountIds.every((id) => id === accountId));
+  }
   if (input.session.provider === CHANNEL_PROVIDER_SOCIAL) {
     return socialPayloadBelongsToSession(admin, input.session.organization_id, input.session.id, input.rawBody);
   }
@@ -324,11 +359,20 @@ export async function handleInboundWebhook(
     input.session.id,
     provider,
     input.rawBody,
+    input.signatureRawBody ?? input.rawBody,
     input.headers,
     input.secret,
     input.internalSignatureProof,
   );
-  if (!proofIsValid && !verifyInboundWebhookSignature(provider, input.rawBody, input.headers, input.secret)) {
+  if (
+    !proofIsValid &&
+    !verifyInboundWebhookSignature(
+      provider,
+      input.signatureRawBody ?? input.rawBody,
+      input.headers,
+      input.secret,
+    )
+  ) {
     return { ok: false, code: "unauthorized", message: "bad_signature" };
   }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
@@ -15,10 +15,14 @@ import { copyToClipboard } from "@/lib/clipboard";
 type ChannelStatus = {
   connected: boolean;
   provider: string;
+  oauth_configured?: boolean;
   username?: string;
   display_name?: string;
   account_id?: string;
   business_id?: string;
+  webhook_subscribed?: boolean | null;
+  token_expires_at?: string | null;
+  status_reason?: string | null;
   webhook_url?: string;
   webhook_secret?: string;
 };
@@ -26,12 +30,7 @@ type ChannelStatus = {
 export function CanalInstagramTikTokClient() {
   const t = useT();
 
-  // Instagram states
-  const [igAccountId, setIgAccountId] = useState("");
-  const [igToken, setIgToken] = useState("");
-  const [igAppSecret, setIgAppSecret] = useState("");
-  const [igName, setIgName] = useState("");
-  const [igSaving, setIgSaving] = useState(false);
+  const [igConnecting, setIgConnecting] = useState(false);
 
   // TikTok states
   const [ttBusinessId, setTtBusinessId] = useState("");
@@ -53,26 +52,24 @@ export function CanalInstagramTikTokClient() {
   const igData = queryIg.data;
   const ttData = queryTt.data;
 
-  async function handleSalvarInstagram(e: React.FormEvent) {
-    e.preventDefault();
-    setIgSaving(true);
-    try {
-      await apiClient.post("/api/v1/channels/instagram", {
-        account_id: igAccountId.trim(),
-        token: igToken.trim(),
-        app_secret: igAppSecret.trim() || undefined,
-        display_name: igName.trim() || undefined,
-      });
-      toast.success(t("Instagram Direct conectado!"));
-      setIgAccountId("");
-      setIgToken("");
-      setIgAppSecret("");
-      void queryIg.refetch();
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : t("Falha ao conectar Instagram"));
-    } finally {
-      setIgSaving(false);
-    }
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const result = url.searchParams.get("instagram_oauth");
+    if (!result) return;
+
+    if (result === "connected") toast.success(t("Instagram conectado."));
+    else if (result === "connected_webhook_pending") {
+      toast.warning(t("Conta conectada; a inscrição do webhook ainda está pendente. O sistema tentará novamente."));
+    } else if (result === "instagram_authorization_cancelled") toast.info(t("Autorização do Instagram cancelada."));
+    else toast.error(t("Não foi possível conectar a conta do Instagram. Confira as configurações do app e tente novamente."));
+
+    url.searchParams.delete("instagram_oauth");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [t]);
+
+  function conectarInstagram() {
+    setIgConnecting(true);
+    window.location.assign("/api/v1/channels/instagram/oauth/connect");
   }
 
   async function handleSalvarTikTok(e: React.FormEvent) {
@@ -107,7 +104,7 @@ export function CanalInstagramTikTokClient() {
             <h3 className="font-semibold">{t("Instagram Direct")}</h3>
           </div>
           {igData?.connected ? (
-            <Badge className="bg-emerald-500 text-white">Online</Badge>
+            <Badge className="bg-emerald-500 text-white">{t("Conectado")}</Badge>
           ) : (
             <Badge variant="outline">Desconectado</Badge>
           )}
@@ -116,34 +113,33 @@ export function CanalInstagramTikTokClient() {
         {igData?.connected ? (
           <div className="space-y-3 text-sm">
             <p><strong>Conta:</strong> @{igData.username || igData.account_id}</p>
-            <div className="p-3 rounded-md bg-muted/60 border text-xs space-y-2 font-mono">
-              <div>
-                <span className="text-muted-foreground block text-[10px] uppercase font-sans font-semibold">Webhook Callback URL</span>
-                <div className="flex items-center justify-between gap-2 mt-0.5">
-                  <span className="break-all select-all">{igData.webhook_url}</span>
-                  {igData.webhook_url && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 px-2 text-xs"
-                      onClick={async () => {
-                        await copyToClipboard(igData.webhook_url || "");
-                        toast.success(t("URL do Webhook copiada!"));
-                      }}
-                    >
-                      Copiar
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </div>
+            {igData.webhook_subscribed === false ? (
+              <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-muted-foreground">
+                {t("A conta conectou, mas a inscrição para receber mensagens ainda está pendente. O sistema tentará novamente automaticamente.")}
+              </p>
+            ) : null}
+            {igData.status_reason === "instagram_token_refresh_failed" ? (
+              <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-muted-foreground">
+                {t("Não foi possível renovar o acesso do Instagram. Desconecte e conecte a conta novamente para continuar recebendo e enviando mensagens.")}
+              </p>
+            ) : null}
+            {igData.token_expires_at ? (
+              <p className="text-xs text-muted-foreground">
+                {t("Renovação do acesso prevista para")} {new Date(igData.token_expires_at).toLocaleDateString()}.
+              </p>
+            ) : null}
             <Button
               variant="destructive"
               size="sm"
               onClick={async () => {
                 if (confirm(t("Desconectar Instagram?"))) {
-                  await apiClient.delete("/api/v1/channels/instagram");
-                  void queryIg.refetch();
+                  try {
+                    await apiClient.delete("/api/v1/channels/instagram");
+                    toast.success(t("Instagram desconectado."));
+                    void queryIg.refetch();
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : t("Não foi possível desconectar o Instagram."));
+                  }
                 }
               }}
             >
@@ -151,51 +147,25 @@ export function CanalInstagramTikTokClient() {
             </Button>
           </div>
         ) : (
-          <form onSubmit={handleSalvarInstagram} className="space-y-3">
-            <div className="space-y-1">
-              <Label htmlFor="ig-acc">{t("ID da Conta Instagram Business")}</Label>
-              <Input
-                id="ig-acc"
-                placeholder="17841400..."
-                value={igAccountId}
-                onChange={(e) => setIgAccountId(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="ig-token">{t("Token de Acesso (Page / User)")}</Label>
-              <Input
-                id="ig-token"
-                type="password"
-                placeholder="EAA..."
-                value={igToken}
-                onChange={(e) => setIgToken(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="ig-app-secret">{t("Meta App Secret (Opcional se no .env)")}</Label>
-              <Input
-                id="ig-app-secret"
-                type="password"
-                placeholder="Segredo do aplicativo Meta..."
-                value={igAppSecret}
-                onChange={(e) => setIgAppSecret(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="ig-name">{t("Nome de exibição")}</Label>
-              <Input
-                id="ig-name"
-                placeholder="Instagram Principal"
-                value={igName}
-                onChange={(e) => setIgName(e.target.value)}
-              />
-            </div>
-            <Button type="submit" size="sm" disabled={igSaving} className="w-full">
-              {igSaving ? t("Conectando…") : t("Conectar Instagram")}
+          <div className="space-y-3">
+            {igData?.oauth_configured ? (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  {t("Conecte a conta profissional autorizando o aplicativo da instalação. Cada empresa mantém a própria conta e o próprio token.")}
+                </p>
+                <Button type="button" size="sm" disabled={igConnecting} onClick={conectarInstagram} className="w-full">
+                  {igConnecting ? t("Abrindo Instagram…") : t("Conectar com Instagram")}
+                </Button>
+              </>
+            ) : (
+              <p className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
+                {t("O proprietário da instalação precisa configurar o Instagram App ID e a chave secreta em Integrações antes de conectar contas.")}
+              </p>
+            )}
+            <Button type="button" variant="outline" size="sm" disabled={igConnecting} onClick={() => void queryIg.refetch()} className="w-full">
+              {t("Atualizar status")}
             </Button>
-          </form>
+          </div>
         )}
       </Card>
 

@@ -53,6 +53,7 @@ export async function processCommentToDm(
     channelSessionId: string;
     instagramAccountId: string;
     token: string;
+    apiBaseUrl?: string;
     commentId: string;
     postId: string;
     commentText: string;
@@ -103,7 +104,7 @@ export async function processCommentToDm(
   // 1. Resposta pública ao comentário (se configurada)
   if (rule.reply_comment && rule.reply_comment.trim() !== "") {
     try {
-      await instagramReplyComment(opts.token, opts.commentId, rule.reply_comment.trim());
+      await instagramReplyComment(opts.token, opts.commentId, rule.reply_comment.trim(), opts.apiBaseUrl);
     } catch (err) {
       logger.warn("Falha ao enviar resposta pública ao comentário de Instagram", {
         error: String(err),
@@ -120,6 +121,7 @@ export async function processCommentToDm(
         opts.instagramAccountId,
         opts.fromUser.id,
         rule.dm_message.trim(),
+        opts.apiBaseUrl,
       );
       dmSent = true;
 

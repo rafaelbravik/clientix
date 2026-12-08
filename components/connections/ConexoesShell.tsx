@@ -1,7 +1,20 @@
 "use client";
+import type { ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  ChatCircle,
+  EnvelopeSimple,
+  InstagramLogo,
+  MetaLogo,
+  Phone,
+  PhoneIncoming,
+  PlugsConnected,
+  TelegramLogo,
+  TiktokLogo,
+  WhatsappLogo,
+} from "@/lib/ui/icons";
 
 import { RedesSociaisClient } from "./RedesSociaisClient";
 import { CanalTelegramClient } from "./CanalTelegramClient";
@@ -17,6 +30,17 @@ import { TemplatesParceiroClient } from "./TemplatesParceiroClient";
 import { TelefoniaClient } from "./TelefoniaClient";
 import { useT } from "@/hooks/i18n/useT";
 import { rotaDeTemplates } from "@/lib/channels/templates-fonte";
+
+function AbaDeCanal({ value, label, logo }: { value: string; label: string; logo: ReactNode }) {
+  return (
+    <TabsTrigger value={value} className="gap-2">
+      <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-1">
+        {logo}
+      </span>
+      <span>{label}</span>
+    </TabsTrigger>
+  );
+}
 
 /**
  * Conexões — TODOS os canais em um lugar só.
@@ -95,16 +119,63 @@ export function ConexoesShell({
   return (
     <Tabs value={aba} onValueChange={(v) => irPara(v, sub)} className="flex flex-col gap-4">
       <TabsList className="h-auto max-w-full flex-wrap justify-start">
-        <TabsTrigger value="numeros">{t("Números por QR")}</TabsTrigger>
-        <TabsTrigger value="oficial">{t("API Oficial (Meta)")}</TabsTrigger>
-        <TabsTrigger value="telegram">{t("Telegram")}</TabsTrigger>
-        <TabsTrigger value="email">{t("E-mail")}</TabsTrigger>
-        <TabsTrigger value="widget">{t("Chat do Site")}</TabsTrigger>
-        <TabsTrigger value="parceiro">{t("Provedor parceiro")}</TabsTrigger>
-        <TabsTrigger value="telefonia">{t("Telefone")}</TabsTrigger>
-        <TabsTrigger value="sociais">{t("Redes sociais")}</TabsTrigger>
-        <TabsTrigger value="voz">{t("Chamada de voz")}</TabsTrigger>
-        {graphParceiro && <TabsTrigger value="graph">{graphParceiro.label}</TabsTrigger>}
+        <AbaDeCanal
+          value="numeros"
+          label={t("Números por QR")}
+          logo={<WhatsappLogo size={16} weight="fill" className="text-[#25d366]" />}
+        />
+        <AbaDeCanal
+          value="oficial"
+          label={t("API Oficial (Meta)")}
+          logo={<MetaLogo size={16} weight="fill" className="text-[#0866ff]" />}
+        />
+        <AbaDeCanal
+          value="telegram"
+          label={t("Telegram")}
+          logo={<TelegramLogo size={16} weight="fill" className="text-[#229ed9]" />}
+        />
+        <AbaDeCanal
+          value="email"
+          label={t("E-mail")}
+          logo={<EnvelopeSimple size={16} weight="fill" className="text-muted-foreground" />}
+        />
+        <AbaDeCanal
+          value="widget"
+          label={t("Chat do Site")}
+          logo={<ChatCircle size={16} weight="fill" className="text-primary" />}
+        />
+        <AbaDeCanal
+          value="parceiro"
+          label={t("Provedor parceiro")}
+          logo={<PlugsConnected size={16} weight="fill" className="text-muted-foreground" />}
+        />
+        <AbaDeCanal
+          value="telefonia"
+          label={t("Telefone")}
+          logo={<Phone size={16} weight="fill" className="text-muted-foreground" />}
+        />
+        <AbaDeCanal
+          value="sociais"
+          label={t("Redes sociais")}
+          logo={
+            <>
+              <InstagramLogo size={16} weight="fill" className="text-[#c13584]" />
+              <TiktokLogo size={16} weight="fill" className="text-foreground" />
+            </>
+          }
+        />
+        <AbaDeCanal
+          value="voz"
+          label={t("Chamada de voz")}
+          logo={<PhoneIncoming size={16} weight="fill" className="text-primary" />}
+        />
+        {graphParceiro && (
+          <AbaDeCanal
+            value="graph"
+            label={graphParceiro.label}
+            logo={<MetaLogo size={16} weight="fill" className="text-[#0866ff]" />}
+          />
+        )}
       </TabsList>
 
       <TabsContent value="numeros" className="mt-0">

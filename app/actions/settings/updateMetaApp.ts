@@ -98,18 +98,39 @@ function gerarVerifyToken(): string {
 async function gravar(
   authUser: { id: string },
   valores: Record<string, unknown>,
-  acao: "platform_meta_app.updated" | "platform_meta_app.verify_token_rotated",
+  acao:
+    | "platform_meta_app.updated"
+    | "platform_meta_app.verify_token_rotated"
+    | "platform_meta_app.instagram_business_login_updated",
   metadata: Record<string, unknown>,
 ): Promise<UpdateMetaAppResult> {
   const admin = createAdminClient();
-  const { error } = await admin
+  const { data: existente, error: erroDeLeitura } = await admin
     .from("platform_meta_app")
-    // `upsert` e não `update`: a linha não existe numa instalação que nunca
-    // configurou o app, e um `update` casaria zero linhas devolvendo SUCESSO — a
-    // tela diria "salvo" e nada seria gravado. É o modo de falha que a issue #144
-    // mediu em `organizations`, e a defesa é não escrever a query que o permite.
-    .upsert({ id: 1, ...valores }, { onConflict: "id" });
-  if (error) return { ok: false, error: error.message };
+    .select("id")
+    .eq("id", 1)
+    .maybeSingle();
+  if (erroDeLeitura) return { ok: false, error: erroDeLeitura.message };
+
+  // A linha é um singleton com campos de dois produtos independentes. `upsert`
+  // com apenas os campos alterados pode gravar NULL nos demais campos do app
+  // que já existe. Atualize parcialmente; só insira o singleton na primeira
+  // configuração. Em caso de corrida no primeiro insert, falhe sem sobrescrever.
+  let erroAoGravar: string | null = null;
+  if (existente) {
+    const atualizacao = await admin
+      .from("platform_meta_app")
+      .update(valores as never)
+      .eq("id", 1)
+      .select("id")
+      .maybeSingle();
+    erroAoGravar = atualizacao.error?.message ?? null;
+    if (!erroAoGravar && !atualizacao.data) erroAoGravar = "registro_de_configuracao_nao_encontrado";
+  } else {
+    const insercao = await admin.from("platform_meta_app").insert({ id: 1, ...valores } as never);
+    erroAoGravar = insercao.error?.message ?? null;
+  }
+  if (erroAoGravar) return { ok: false, error: erroAoGravar };
 
   // No MESMO processo que renderiza (na VPS há um processo de app só), então a
   // credencial nova vale na próxima entrega sem esperar o TTL de 30s.
@@ -137,6 +158,77 @@ async function gravar(
   });
 
   return { ok: true };
+}
+
+const instagramAppIdSchema = z.object({
+  instagram_app_id: z.string().trim().min(5).max(32).regex(/^\d+$/),
+  instagram_app_secret: z.string().trim().min(16).max(300).optional(),
+});
+
+/** Salva o identificador do app e cria o endpoint compartilhado, sem expor token de canal. */
+export async function updateInstagramBusinessLogin(input: {
+  instagram_app_id: string;
+  instagram_app_secret?: string;
+}): Promise<UpdateMetaAppResult> {
+  const escrita = await escritaDeOwnerOuRecusa();
+  if (!escrita.ok) return escrita;
+  const { user } = escrita.ctx;
+  const parsed = instagramAppIdSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "invalid_input", details: parsed.error.flatten() };
+
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("platform_meta_app")
+    .select("instagram_app_id, instagram_app_secret_encrypted, instagram_webhook_path_token" as never)
+    .eq("id", 1)
+    .maybeSingle();
+  if (error) return { ok: false, error: "leitura_do_app_falhou", details: { codigo: error.code } };
+
+  const linha = data as {
+    instagram_app_id?: string | null;
+    instagram_app_secret_encrypted?: string | null;
+    instagram_webhook_path_token?: string | null;
+  } | null;
+  const atual = texto(linha?.instagram_app_id);
+  const segredoInstagramNovo = parsed.data.instagram_app_secret;
+  if (atual && atual !== parsed.data.instagram_app_id && !segredoInstagramNovo) {
+    return { ok: false, error: "instagram_app_secret_obrigatorio" };
+  }
+  if (!segredoInstagramNovo && !texto(linha?.instagram_app_secret_encrypted)) {
+    return { ok: false, error: "instagram_app_secret_obrigatorio" };
+  }
+  if (atual === parsed.data.instagram_app_id && linha?.instagram_webhook_path_token && !segredoInstagramNovo) {
+    return { ok: false, error: "nada_para_salvar" };
+  }
+
+  const segredoInstagramCifrado = segredoInstagramNovo
+    ? await encryptWebhookSecret(admin, segredoInstagramNovo)
+    : null;
+  if (segredoInstagramNovo && !segredoInstagramCifrado) {
+    return {
+      ok: false,
+      error: "cifra indisponível nesta instalação (GUC app.nuvemshop_oauth_key ausente) — o Instagram App Secret não foi gravado",
+    };
+  }
+
+  const valores = {
+    id: 1,
+    instagram_app_id: parsed.data.instagram_app_id,
+    ...(segredoInstagramCifrado ? { instagram_app_secret_encrypted: segredoInstagramCifrado } : {}),
+    instagram_webhook_path_token:
+      texto(linha?.instagram_webhook_path_token) || randomBytes(32).toString("base64url"),
+    updated_by: user.id,
+  };
+  const salvo = await gravar(user, valores, "platform_meta_app.instagram_business_login_updated", {
+    campos: [
+      "instagram_app_id",
+      ...(segredoInstagramCifrado ? ["instagram_app_secret_encrypted"] : []),
+      "instagram_webhook_path_token",
+    ],
+    instagram_app_id_alterado: atual !== parsed.data.instagram_app_id,
+    instagram_app_secret_trocado: Boolean(segredoInstagramCifrado),
+  });
+  return salvo;
 }
 
 /**

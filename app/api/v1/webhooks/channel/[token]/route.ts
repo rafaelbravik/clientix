@@ -37,6 +37,7 @@ import {
   handleInboundWebhook,
   verifyAndCreateInternalSignatureProof,
   inboundPayloadBelongsToSession,
+  verifyInboundWebhookSignature,
 } from "@/lib/channels/inbound";
 import {
   resolveSessionForToken,
@@ -59,6 +60,7 @@ import {
 import { resolveClientIp } from "@/lib/channels/webhook-ip";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
+import { CHANNEL_PROVIDER_INSTAGRAM } from "@/lib/channels/capabilities";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -76,11 +78,209 @@ export {
   _getTokenEpochsSizeForTest,
 };
 
+const MAX_WEBHOOK_PAYLOAD_BYTES = 256 * 1024;
+
+async function lerCorpoComLimite(req: NextRequest): Promise<string | null> {
+  let rawBody = "";
+  if (req.body) {
+    const reader = req.body.getReader();
+    const decoder = new TextDecoder();
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_WEBHOOK_PAYLOAD_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      rawBody += decoder.decode(value, { stream: true });
+    }
+    rawBody += decoder.decode();
+  } else {
+    rawBody = await req.text();
+    if (Buffer.byteLength(rawBody, "utf8") > MAX_WEBHOOK_PAYLOAD_BYTES) return null;
+  }
+  return rawBody;
+}
+
+function contasInstagramNoPayload(rawBody: string): string[] {
+  try {
+    const payload: unknown = JSON.parse(rawBody);
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return [];
+    const entries = (payload as Record<string, unknown>).entry;
+    if (!Array.isArray(entries)) return [];
+    return [...new Set(entries.flatMap((entry) => {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+      const id = (entry as Record<string, unknown>).id;
+      return typeof id === "string" && id.length > 0 ? [id] : [];
+    }))];
+  } catch {
+    return [];
+  }
+}
+
+function payloadDaContaInstagram(rawBody: string, accountId: string): string | null {
+  try {
+    const payload: unknown = JSON.parse(rawBody);
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+    const root = payload as Record<string, unknown>;
+    if (!Array.isArray(root.entry)) return null;
+    const entries = root.entry.filter((entry) =>
+      Boolean(entry && typeof entry === "object" && !Array.isArray(entry) &&
+        (entry as Record<string, unknown>).id === accountId),
+    );
+    return entries.length ? JSON.stringify({ ...root, entry: entries }) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function processarWebhookCompartilhadoDoInstagram(input: {
+  token: string;
+  rawBody: string;
+  headers: Headers;
+  requestId: string;
+  instagramAppSecret: string;
+}): Promise<Response> {
+  return withTokenLock(input.token, async () => {
+    if (!verifyInboundWebhookSignature(CHANNEL_PROVIDER_INSTAGRAM, input.rawBody, input.headers, input.instagramAppSecret)) {
+      const decision = await recordSignatureFailureAtomic(input.token, { limit: 10, windowSec: 600 });
+      if (!decision.allowed) {
+        if (decision.redisUnavailable) {
+          return fail("service_unavailable", "Serviço de verificação temporariamente indisponível. Tente novamente.", 503, {
+            requestId: input.requestId,
+            headers: { "Retry-After": "30" },
+          });
+        }
+        return fail("rate_limited", "Too many invalid signature attempts.", 429, {
+          requestId: input.requestId,
+          headers: { "Retry-After": "600" },
+        });
+      }
+      return fail("unauthorized", "bad_signature", 401, { requestId: input.requestId });
+    }
+
+    const accountIds = contasInstagramNoPayload(input.rawBody);
+    if (accountIds.length === 0) {
+      return ok({ status: "ignored", reason: "evento_sem_conta" }, { requestId: input.requestId });
+    }
+
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("channel_sessions")
+      .select("id, organization_id, provider, display_name, phone_number, instagram_account_id")
+      .eq("provider", "instagram")
+      .eq("status", "connected")
+      .is("archived_at", null)
+      .in("instagram_account_id", accountIds);
+    if (error) {
+      return fail("service_unavailable", "Não foi possível localizar as contas conectadas agora.", 503, {
+        requestId: input.requestId,
+        headers: { "Retry-After": "5" },
+      });
+    }
+
+    const sessions = (data ?? []) as Array<{
+      id: string;
+      organization_id: string;
+      provider: string;
+      display_name: string | null;
+      phone_number: string | null;
+      instagram_account_id: string | null;
+    }>;
+    const byAccount = new Map<string, typeof sessions>();
+    for (const session of sessions) {
+      if (!session.instagram_account_id) continue;
+      const current = byAccount.get(session.instagram_account_id) ?? [];
+      current.push(session);
+      byAccount.set(session.instagram_account_id, current);
+    }
+
+    let processedAccounts = 0;
+    for (const accountId of accountIds) {
+      const matches = byAccount.get(accountId) ?? [];
+      // Uma conta profissional só pode pertencer a um tenant. Se houver
+      // duplicidade legada, não escolhemos uma organização por acaso.
+      if (matches.length !== 1) continue;
+      const session = matches[0];
+      if (!session) continue;
+      const scopedBody = payloadDaContaInstagram(input.rawBody, accountId);
+      if (!scopedBody) continue;
+      const proof = verifyAndCreateInternalSignatureProof(
+        session.id,
+        CHANNEL_PROVIDER_INSTAGRAM,
+        scopedBody,
+        input.headers,
+        input.instagramAppSecret,
+        input.rawBody,
+      );
+      if (!proof.valid) return fail("unauthorized", "bad_signature", 401, { requestId: input.requestId });
+      if (!(await inboundPayloadBelongsToSession(admin, {
+        session,
+        rawBody: scopedBody,
+        headers: input.headers,
+        secret: input.instagramAppSecret,
+      }))) {
+        continue;
+      }
+
+      const arquivo = await abrirArquivoDoWebhook(admin, {
+        organizationId: session.organization_id,
+        channelSessionId: session.id,
+        provider: CHANNEL_PROVIDER_INSTAGRAM,
+        rawBody: scopedBody,
+        headers: input.headers,
+      });
+      try {
+        const resultado = await handleInboundWebhook(admin, {
+          session,
+          rawBody: scopedBody,
+          signatureRawBody: input.rawBody,
+          headers: input.headers,
+          secret: input.instagramAppSecret,
+          internalSignatureProof: proof.proof,
+        });
+        if (!resultado.ok) {
+          await fecharArquivoDoWebhook(admin, arquivo, {
+            status: "error",
+            validSignature: resultado.code === "unauthorized" ? false : null,
+            erro: resultado.message,
+          });
+          return fail(
+            resultado.code === "retryable_failure" ? "service_unavailable" : "invalid_request",
+            resultado.message,
+            resultado.code === "retryable_failure" ? 503 : 400,
+            { requestId: input.requestId },
+          );
+        }
+        await fecharArquivoDoWebhook(admin, arquivo, {
+          status: "processed",
+          validSignature: true,
+          erro: typeof resultado.body.reason === "string" ? resultado.body.reason : null,
+        });
+        processedAccounts++;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "ingest_failed";
+        await fecharArquivoDoWebhook(admin, arquivo, {
+          status: "error",
+          validSignature: null,
+          erro: message,
+        });
+        return fail("internal_error", message, 500, { requestId: input.requestId });
+      }
+    }
+
+    return ok({ status: processedAccounts ? "processed" : "ignored", accounts_processed: processedAccounts }, {
+      requestId: input.requestId,
+    });
+  });
+}
+
 /**
- * Meta webhook verification handshake for a native Instagram session.
- * The path token resolves the active Instagram tenant/session; the installation
- * Meta verify token authenticates the handshake, matching the native Meta
- * webhook contract. Other channel sessions never receive a challenge here.
+ * Meta webhook verification handshake for the installation-wide Instagram
+ * callback. The random path token is also the configured verify token; POST
+ * deliveries are separately authenticated with the Instagram App Secret.
  */
 export async function GET(
   req: NextRequest,
@@ -92,6 +292,19 @@ export async function GET(
 
   if (!token || token.length < 8) return new NextResponse("not found", { status: 404 });
 
+  const app = await appDaMeta();
+  if (token === app.instagramWebhookPathToken) {
+    if (
+      query.get("hub.mode") !== "subscribe" ||
+      query.get("hub.verify_token") !== app.instagramWebhookPathToken ||
+      challenge === null
+    ) return new NextResponse("forbidden", { status: 403 });
+    return new NextResponse(challenge, {
+      status: 200,
+      headers: { "content-type": "text/plain", "cache-control": "no-store" },
+    });
+  }
+
   try {
     const { sessao } = await resolveSessionForToken(token, { includeSecret: false });
     if (!sessao || sessao.archived_at || sessao.provider !== "instagram") {
@@ -101,10 +314,9 @@ export async function GET(
     return new NextResponse("temporarily unavailable", { status: 503 });
   }
 
-  // A configuração nativa usa o mesmo verify token da aplicação Meta que o
-  // handshake oficial do WhatsApp. O path token resolve a sessão/tenant; ele
-  // não substitui a credencial `META_WEBHOOK_VERIFY_TOKEN` do protocolo Meta.
-  const { verifyToken } = await appDaMeta();
+  // Sessões antigas seguem usando o verify token geral da Meta. O endpoint
+  // compartilhado do Instagram usa o token aleatório próprio do caminho acima.
+  const { verifyToken } = app;
   if (
     query.get("hub.mode") !== "subscribe" ||
     !verifyToken ||
@@ -186,13 +398,30 @@ export async function POST(
     );
   }
   // D. Teto preventivo de Content-Length (256KB)
-  const MAX_WEBHOOK_PAYLOAD_BYTES = 256 * 1024;
   const contentLength = req.headers.get("content-length");
   if (contentLength) {
     const parsed = parseInt(contentLength, 10);
     if (!Number.isNaN(parsed) && parsed > MAX_WEBHOOK_PAYLOAD_BYTES) {
       return fail("payload_too_large", "payload exceeds limit", 413, { requestId });
     }
+  }
+
+  // O endpoint compartilhado é do app desta instalação. A assinatura valida o
+  // lote original; cada entrada é separada pelo ID profissional antes de gravar.
+  const metaApp = await appDaMeta();
+  if (token === metaApp.instagramWebhookPathToken) {
+    if (!metaApp.instagramAppSecret) {
+      return fail("service_unavailable", "Instagram não está configurado nesta instalação.", 503, { requestId });
+    }
+    const rawBody = await lerCorpoComLimite(req);
+    if (rawBody === null) return fail("payload_too_large", "payload exceeds limit", 413, { requestId });
+    return processarWebhookCompartilhadoDoInstagram({
+      token,
+      rawBody,
+      headers: req.headers,
+      requestId,
+      instagramAppSecret: metaApp.instagramAppSecret,
+    });
   }
 
   // ─── 2. Resolução do token antes de consumir o corpo ────────────────────────
@@ -233,28 +462,8 @@ export async function POST(
     }
 
     // ─── 3. Leitura Segura do Stream do Corpo com Teto Rígido (256KB) ─────────
-    let rawBody = "";
-    if (req.body) {
-      const reader = req.body.getReader();
-      const decoder = new TextDecoder();
-      let totalBytes = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        totalBytes += value.byteLength;
-        if (totalBytes > MAX_WEBHOOK_PAYLOAD_BYTES) {
-          await reader.cancel();
-          return fail("payload_too_large", "payload exceeds limit", 413, { requestId });
-        }
-        rawBody += decoder.decode(value, { stream: true });
-      }
-      rawBody += decoder.decode();
-    } else {
-      rawBody = await req.text();
-      if (Buffer.byteLength(rawBody, "utf8") > MAX_WEBHOOK_PAYLOAD_BYTES) {
-        return fail("payload_too_large", "payload exceeds limit", 413, { requestId });
-      }
-    }
+    const rawBody = await lerCorpoComLimite(req);
+    if (rawBody === null) return fail("payload_too_large", "payload exceeds limit", 413, { requestId });
 
     // ─── 4. Execução Serializada Local ────────────────────────────────────────
     return await withTokenLock(token, async () => {

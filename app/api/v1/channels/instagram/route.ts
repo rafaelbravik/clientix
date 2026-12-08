@@ -8,7 +8,6 @@ import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { encryptWebhookSecret } from "@/lib/webhooks/secrets";
-import { basePublicaDaInstalacao } from "@/lib/webhooks/url-publica";
 import { instagramGetAccount } from "@/lib/channels/instagram/client";
 import { checkChannelQuota } from "@/lib/tenant/plan-limits";
 import { invalidateWebhookCacheBySessionId } from "@/lib/channels/webhook-session-cache";
@@ -24,17 +23,20 @@ const connectInstagramSchema = z.object({
   display_name: z.string().trim().min(1).max(100).optional(),
 });
 
-export async function GET(req: NextRequest): Promise<NextResponse> {
+export async function GET(_req: NextRequest): Promise<NextResponse> {
   const requestId = randomUUID();
   const authz = await requireRole("admin", { requestId, resource: "channels_instagram" });
   if (!authz.ok) return authz.response;
 
+  const metaApp = await appDaMeta();
+  const oauthConfigured = Boolean(
+    metaApp.instagramAppId && metaApp.instagramAppSecret && metaApp.instagramWebhookPathToken,
+  );
+
   const admin = createAdminClient();
   const { data: sessao } = await admin
     .from("channel_sessions")
-    .select(
-      "id, instagram_account_id, instagram_username, display_name, status, webhook_path_token, archived_at",
-    )
+    .select("id, instagram_account_id, instagram_username, display_name, status, archived_at, instagram_token_expires_at, instagram_webhook_subscribed, status_reason, metadata")
     .eq("organization_id", authz.org.orgId)
     .eq("provider", "instagram")
     .is("archived_at", null)
@@ -45,14 +47,16 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       {
         connected: false,
         provider: "instagram",
+        oauth_configured: oauthConfigured,
       },
       { requestId },
     );
   }
 
-  const webhookUrl = sessao.webhook_path_token
-    ? `${basePublicaDaInstalacao(req)}/api/v1/webhooks/channel/${sessao.webhook_path_token}`
-    : null;
+  const metadata = sessao.metadata && typeof sessao.metadata === "object" && !Array.isArray(sessao.metadata)
+    ? sessao.metadata as Record<string, unknown>
+    : {};
+  const instagramLogin = metadata.instagram_auth_mode === "instagram_login";
 
   return ok(
     {
@@ -63,7 +67,10 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       username: sessao.instagram_username,
       display_name: sessao.display_name,
       status: sessao.status,
-      webhook_url: webhookUrl,
+      oauth_configured: oauthConfigured,
+      token_expires_at: instagramLogin ? (sessao as { instagram_token_expires_at?: string | null }).instagram_token_expires_at ?? null : null,
+      webhook_subscribed: instagramLogin ? (sessao as { instagram_webhook_subscribed?: boolean }).instagram_webhook_subscribed === true : null,
+      status_reason: (sessao as { status_reason?: string | null }).status_reason ?? null,
     },
     { requestId },
   );

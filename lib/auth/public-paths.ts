@@ -76,6 +76,9 @@ export const PUBLIC_PATHS: RegExp[] = [
   // Ancorados com `$` de propósito — `/^\/api\/v1\/agenda\/google\// deixaria
   // qualquer sub-path futuro nascer público de carona.
   /^\/api\/v1\/agenda\/google\/callback$/,
+  // Volta do Instagram Business Login: a identidade vem do state HMAC, nonce
+  // de uso único e cookie Lax de vínculo; o callback valida tudo na própria rota.
+  /^\/api\/v1\/channels\/instagram\/oauth\/callback$/,
   // Volta do consentimento do Google Ads. Mesma natureza das duas linhas
   // acima: a identidade vem do `state` assinado
   // (`lib/plataformas-de-anuncio/google/estado.ts`), não da sessão — quem

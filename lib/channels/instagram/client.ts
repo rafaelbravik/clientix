@@ -5,13 +5,18 @@ import type {
   InstagramSendResponse,
 } from "./types";
 
+function endpoint(baseUrl: string | undefined, path: string): string {
+  return `${(baseUrl ?? graphBaseUrl()).replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`;
+}
+
 export async function instagramSendMessage(
   token: string,
   accountId: string,
   recipientId: string,
   text: string,
+  apiBaseUrl?: string,
 ): Promise<{ messageId: string }> {
-  const url = `${graphBaseUrl()}/${accountId}/messages`;
+  const url = endpoint(apiBaseUrl, `${encodeURIComponent(accountId)}/messages`);
   const payload: InstagramSendMessagePayload = {
     recipient: { id: recipientId },
     message: { text },
@@ -43,8 +48,9 @@ export async function instagramSendMedia(
   recipientId: string,
   type: "image" | "audio" | "video" | "file",
   mediaUrl: string,
+  apiBaseUrl?: string,
 ): Promise<{ messageId: string }> {
-  const url = `${graphBaseUrl()}/${accountId}/messages`;
+  const url = endpoint(apiBaseUrl, `${encodeURIComponent(accountId)}/messages`);
   const payload: InstagramSendMessagePayload = {
     recipient: { id: recipientId },
     message: {
@@ -79,8 +85,9 @@ export async function instagramReplyComment(
   token: string,
   commentId: string,
   message: string,
+  apiBaseUrl?: string,
 ): Promise<{ commentId: string }> {
-  const url = `${graphBaseUrl()}/${commentId}/replies`;
+  const url = endpoint(apiBaseUrl, `${encodeURIComponent(commentId)}/replies`);
 
   const res = await fetch(url, {
     method: "POST",
@@ -105,8 +112,15 @@ export async function instagramReplyComment(
 export async function instagramGetAccount(
   token: string,
   accountId: string,
+  apiBaseUrl?: string,
 ): Promise<InstagramAccountInfo> {
-  const url = `${graphBaseUrl()}/${accountId}?fields=id,username,name,profile_picture_url`;
+  const instagramLogin = apiBaseUrl?.includes("graph.instagram.com") === true;
+  const url = instagramLogin
+    ? new URL(endpoint(apiBaseUrl, "me"))
+    : new URL(endpoint(apiBaseUrl, `${encodeURIComponent(accountId)}`));
+  url.search = new URLSearchParams({
+    fields: instagramLogin ? "user_id,username" : "id,username,name,profile_picture_url",
+  }).toString();
 
   const res = await fetch(url, {
     method: "GET",
@@ -117,12 +131,16 @@ export async function instagramGetAccount(
   });
 
   const json = (await res.json().catch(() => ({}))) as InstagramAccountInfo & {
+    user_id?: string | number;
     error?: { message: string };
+    data?: Array<InstagramAccountInfo & { user_id?: string | number }>;
   };
 
-  if (!res.ok || json.error || !json.id) {
+  const account = Array.isArray(json.data) ? json.data[0] : json;
+  const id = String(account?.user_id ?? account?.id ?? "");
+  if (!res.ok || json.error || !id || (instagramLogin && id !== accountId)) {
     throw new Error(json.error?.message || `instagram_get_account_failed: ${res.status}`);
   }
 
-  return json;
+  return { ...account, id };
 }

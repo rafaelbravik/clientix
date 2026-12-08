@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { loadAuthUser } from "@/lib/auth/server";
 import { requirePlatformOwner } from "@/lib/auth/requirePlatformAdmin";
 import { appDaMetaDoAmbiente } from "@/lib/channels/meta/app";
+import { env } from "@/lib/env";
 import {
   configuracaoDoAmbiente,
   enderecoDeRetorno,
@@ -32,9 +33,12 @@ export default async function IntegracoesDoOwnerPage() {
   const usuario = await loadAuthUser();
   if (!usuario?.is_platform_admin) notFound();
   const idioma = normalizarIdioma(usuario.locale);
+  const cabecalhos = await headers();
+  const origemLocal = origemLocalDosCabecalhos(cabecalhos);
+  const origemIntegracao = origemLocal ?? env.NEXT_PUBLIC_APP_URL;
 
   const [meta, google, smtp, transporte, canal, emailExterno] = await Promise.all([
-    carregarMeta(idioma),
+    carregarMeta(idioma, origemIntegracao),
     carregarGoogle(idioma),
     getSmtpConfig(),
     transporteEmVigor(),
@@ -52,8 +56,6 @@ export default async function IntegracoesDoOwnerPage() {
     ),
   ]);
 
-  const cabecalhos = await headers();
-  const origemLocal = origemLocalDosCabecalhos(cabecalhos);
   const t = (texto: string) => traduzir(texto, idioma);
 
   return (
@@ -114,10 +116,10 @@ export default async function IntegracoesDoOwnerPage() {
   );
 }
 
-async function carregarMeta(idioma: Idioma) {
+async function carregarMeta(idioma: Idioma, origem: string) {
   const { data, error } = await createAdminClient()
     .from("platform_meta_app")
-    .select("app_secret_encrypted, verify_token_encrypted, verify_token_created_at, updated_at")
+    .select("*")
     .eq("id", 1)
     .maybeSingle();
   const linha = data as {
@@ -125,6 +127,9 @@ async function carregarMeta(idioma: Idioma) {
     verify_token_encrypted: string | null;
     verify_token_created_at: string | null;
     updated_at: string | null;
+    instagram_app_id?: string | null;
+    instagram_app_secret_encrypted?: string | null;
+    instagram_webhook_path_token?: string | null;
   } | null;
   const ambiente = appDaMetaDoAmbiente();
   return {
@@ -134,6 +139,13 @@ async function carregarMeta(idioma: Idioma) {
     atualizadoEm: formatar(linha?.updated_at ?? null, idioma),
     temNoAmbiente: Boolean(ambiente.appSecret && ambiente.verifyToken),
     leituraFalhou: Boolean(error),
+    instagramAppId: linha?.instagram_app_id ?? null,
+    temInstagramSegredoSalvo: Boolean(linha?.instagram_app_secret_encrypted),
+    instagramWebhookUrl: linha?.instagram_webhook_path_token
+      ? `${origem.replace(/\/+$/, "")}/api/v1/webhooks/channel/${linha.instagram_webhook_path_token}`
+      : null,
+    instagramWebhookVerifyToken: linha?.instagram_webhook_path_token ?? null,
+    instagramOAuthRedirectUri: `${origem.replace(/\/+$/, "")}/api/v1/channels/instagram/oauth/callback`,
   };
 }
 
