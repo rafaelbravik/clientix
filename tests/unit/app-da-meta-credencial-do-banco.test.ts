@@ -160,6 +160,9 @@ describe("appDaMeta: banco primeiro, .env como piso", () => {
     await expect(appDaMeta()).resolves.toEqual({
       appSecret: "segredo-do-env",
       verifyToken: "token-do-env",
+      instagramAppId: null,
+      instagramAppSecret: null,
+      instagramWebhookPathToken: null,
     });
   });
 
@@ -198,7 +201,13 @@ describe("appDaMeta: banco primeiro, .env como piso", () => {
     // direto para o HMAC e para o handshake, e string vazia é ausente — como em
     // `metaPodeReceber` (`lib/channels/meta/webhook.ts`).
     const { appDaMeta } = await importarComEnv({ META_APP_SECRET: "   ", META_WEBHOOK_VERIFY_TOKEN: "" });
-    expect(await appDaMeta()).toEqual({ appSecret: null, verifyToken: null });
+    expect(await appDaMeta()).toEqual({
+      appSecret: null,
+      verifyToken: null,
+      instagramAppId: null,
+      instagramAppSecret: null,
+      instagramWebhookPathToken: null,
+    });
   });
 });
 
