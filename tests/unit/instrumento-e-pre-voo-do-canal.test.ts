@@ -166,13 +166,24 @@ describe("a rota chama o arquivo nos dois lados", () => {
   });
 
   it("fecha em TODOS os desfechos — sucesso, recusa, exceção, assinatura inválida e outra conta", () => {
-    // Eram 3. O conserto do arquivamento (#963) passou a abrir a linha ANTES da
-    // conferência de assinatura, o que acrescentou dois desfechos que antes
-    // saíam sem arquivo nenhum: assinatura inválida e evento de outra conta.
-    // A propriedade que este caso quer ficou MAIS satisfeita; o que envelheceu
-    // foi o número guardado aqui.
-    const fechamentos = [...ROTA.matchAll(/await fecharArquivoDoWebhook\(/g)];
-    expect(fechamentos.length, "algum desfecho deixa a linha eternamente 'received'").toBe(5);
+    // O callback do Instagram tem fluxo compartilhado próprio (3 desfechos); a
+    // rota por token dos demais canais fecha 5 desfechos, incluindo assinatura
+    // inválida e evento de outra conta. Contar o arquivo inteiro confundia os
+    // dois fluxos e deixou de detectar qual lado perdeu uma finalização.
+    const inicioInstagram = ROTA.indexOf("async function processarWebhookCompartilhadoDoInstagram");
+    const fimInstagram = ROTA.indexOf("export async function GET", inicioInstagram);
+    const inicioPorToken = ROTA.indexOf("export async function POST");
+    expect(inicioInstagram).toBeGreaterThan(-1);
+    expect(fimInstagram).toBeGreaterThan(inicioInstagram);
+    expect(inicioPorToken).toBeGreaterThan(-1);
+    const fechamentosInstagram = [
+      ...ROTA.slice(inicioInstagram, fimInstagram).matchAll(/await fecharArquivoDoWebhook\(/g),
+    ];
+    const fechamentosPorToken = [
+      ...ROTA.slice(inicioPorToken).matchAll(/await fecharArquivoDoWebhook\(/g),
+    ];
+    expect(fechamentosInstagram.length, "algum desfecho do Instagram deixa 'received'").toBe(3);
+    expect(fechamentosPorToken.length, "algum desfecho por token deixa 'received'").toBe(5);
   });
 });
 

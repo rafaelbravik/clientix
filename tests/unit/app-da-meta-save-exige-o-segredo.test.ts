@@ -57,7 +57,17 @@ vi.mock("@/lib/supabase/admin", () => ({
             maybeSingle: async () => (erroDeLeitura ? { data: null, error: erroDeLeitura } : { data: linha, error: null }),
           }),
         }),
-        upsert: async (valores: Record<string, unknown>) => {
+        update: (valores: Record<string, unknown>) => ({
+          eq: () => ({
+            select: () => ({
+              maybeSingle: async () => {
+                gravacoes.push(valores);
+                return { data: { id: 1 }, error: null };
+              },
+            }),
+          }),
+        }),
+        insert: async (valores: Record<string, unknown>) => {
           gravacoes.push(valores);
           return { error: null };
         },

@@ -73,7 +73,12 @@ vi.mock("@/lib/supabase/admin", () => ({
             }),
           }),
         }),
-        upsert: async () => ({ error: null }),
+        update: () => ({
+          eq: () => ({
+            select: () => ({ maybeSingle: async () => ({ data: { id: 1 }, error: null }) }),
+          }),
+        }),
+        insert: async () => ({ error: null }),
       };
     },
   }),
