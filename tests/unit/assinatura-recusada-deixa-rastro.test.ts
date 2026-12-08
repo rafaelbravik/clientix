@@ -66,10 +66,9 @@ describe("a recusa por assinatura é arquivada e logada", () => {
     // Sem isto, a coluna nunca poderia ser `false` — a tela de entradas
     // automáticas mostraria "sem informação" para todo webhook recusado.
     const s = fonte();
-    const bloco = s.slice(
-      s.indexOf("if (!signatureVerification.valid)", onde(s, "if (!signatureVerification.valid)") + 1),
-      onde(s, 'return fail("unauthorized", "bad_signature"'),
-    );
+    const decisao = s.lastIndexOf("if (!signatureVerification.valid)");
+    const retorno = s.indexOf('return fail("unauthorized", "bad_signature", 401', decisao);
+    const bloco = s.slice(decisao, retorno);
     expect(bloco).toMatch(/fecharArquivoDoWebhook\(/);
     expect(bloco).toMatch(/validSignature:\s*false/);
     expect(bloco).toMatch(/erro:\s*"bad_signature"/);
@@ -107,16 +106,25 @@ describe("o outro lado: assinatura BOA não pode ser marcada como inválida", ()
   });
 
   it("todo caminho de saída depois do arquivo o fecha", () => {
-    // Uma linha aberta e nunca fechada fica `received` para sempre, e some da
-    // contagem de quem for auditar o que aconteceu com aquele webhook.
+    // Há dois fluxos independentes no mesmo arquivo: o callback compartilhado
+    // do Instagram e o callback por sessão dos demais canais. Contar tudo desde
+    // o primeiro arquivo mistura retornos de funções distintas e dá falso
+    // positivo. Verificamos cada ciclo de vida no seu próprio escopo.
     const s = fonte();
-    const depoisDoArquivo = s.slice(onde(s, "await abrirArquivoDoWebhook("));
-    const saidas = (depoisDoArquivo.match(/return (fail|ok)\(/g) ?? []).length;
-    const fechamentos = (depoisDoArquivo.match(/await fecharArquivoDoWebhook\(/g) ?? []).length;
-    expect(saidas).toBeGreaterThan(0);
-    expect(
-      fechamentos,
-      `${saidas} saídas depois do arquivo e só ${fechamentos} fechamentos: alguma linha fica 'received' para sempre`,
-    ).toBe(saidas);
+    const aberturaInstagram = onde(s, "await abrirArquivoDoWebhook(");
+    const fimInstagram = s.indexOf("\n      }\n    }\n\n    return ok(", aberturaInstagram);
+    const blocoInstagram = s.slice(aberturaInstagram, fimInstagram);
+    const capturaInstagram = blocoInstagram.slice(blocoInstagram.indexOf("} catch (error)"));
+    expect(blocoInstagram).toMatch(/if \(!resultado\.ok\) \{[\s\S]*?await fecharArquivoDoWebhook\([\s\S]*?return fail\(/);
+    expect(blocoInstagram).toMatch(/await fecharArquivoDoWebhook\([\s\S]*status: "processed"/);
+    expect(capturaInstagram).toMatch(/await fecharArquivoDoWebhook\([\s\S]*return fail\(/);
+
+    const aberturaPorSessao = s.lastIndexOf("await abrirArquivoDoWebhook(");
+    const fimDoFluxoPorSessao = s.indexOf("\n    });\n  } catch (err)", aberturaPorSessao);
+    const blocoPorSessao = s.slice(aberturaPorSessao, fimDoFluxoPorSessao);
+    const saidasPorSessao = (blocoPorSessao.match(/return (fail|ok)\(/g) ?? []).length;
+    const fechamentosPorSessao = (blocoPorSessao.match(/await fecharArquivoDoWebhook\(/g) ?? []).length;
+    expect(saidasPorSessao).toBeGreaterThan(0);
+    expect(fechamentosPorSessao).toBe(saidasPorSessao);
   });
 });

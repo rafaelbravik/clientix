@@ -21,8 +21,8 @@ describe("migration 9070 do convite automático WebChat", () => {
     const anonScanPosition = baseline.indexOf("-- ---- VARREDURA anon:");
     expect(migrationPosition).toBeGreaterThanOrEqual(0);
     expect(anonScanPosition).toBeGreaterThan(migrationPosition);
-    expect(manifest.schema_target).toBe("9070");
-    expect(manifest.baseline.incorporated_through_sequence).toBe(9070);
+    expect(manifest.schema_target).toBe("9071");
+    expect(manifest.baseline.incorporated_through_sequence).toBe(9071);
     expect(manifest.baseline.size_bytes).toBe(Buffer.byteLength(baseline));
     expect(manifest.baseline.checksum).toBe(sha256(baseline));
     expect(migrationInfo).toMatchObject({ sequence: 9070, size_bytes: Buffer.byteLength(migration) });

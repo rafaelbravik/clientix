@@ -4,6 +4,7 @@ import { audit } from "@/lib/audit";
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { appDaMeta } from "@/lib/channels/meta/app";
 import { inscreverWebhookDoInstagram, renovarTokenDoInstagram } from "@/lib/channels/instagram/oauth";
+import { idsDeOrgsParadas } from "@/lib/organizacao/operante";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptWebhookSecret, encryptWebhookSecret } from "@/lib/webhooks/secrets";
 
@@ -32,6 +33,16 @@ export async function manterContasInstagram(
   if (!app.instagramAppId || !app.instagramAppSecret) return resumo;
 
   const admin = createAdminClient();
+  let paradas: Set<string>;
+  try {
+    paradas = new Set(await idsDeOrgsParadas(admin));
+  } catch {
+    // Sem conseguir confirmar quais empresas estão suspensas, o cron não pode
+    // renovar tokens nem alterar inscrições de webhook nesta rodada.
+    resumo.falhas++;
+    return resumo;
+  }
+
   const limite = agora.getTime() + JANELA_DE_RENOVACAO_MS;
   let cursorId: string | null = null;
   while (true) {
@@ -54,6 +65,7 @@ export async function manterContasInstagram(
 
     const linhas = data as unknown as LinhaInstagram[];
     for (const linha of linhas) {
+      if (paradas.has(linha.organization_id)) continue;
       const metadata = linha.metadata && typeof linha.metadata === "object" && !Array.isArray(linha.metadata)
         ? linha.metadata as Record<string, unknown>
         : {};
