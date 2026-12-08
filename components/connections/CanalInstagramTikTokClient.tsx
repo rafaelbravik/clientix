@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { apiClient } from "@/lib/api/client";
 import { useT } from "@/hooks/i18n/useT";
 import { copyToClipboard } from "@/lib/clipboard";
+import { InstagramLogo, TiktokLogo } from "@/lib/ui/icons";
 
 type ChannelStatus = {
   connected: boolean;
@@ -100,7 +101,12 @@ export function CanalInstagramTikTokClient() {
       <Card className="p-6 space-y-4">
         <div className="flex items-center justify-between border-b pb-3">
           <div className="flex items-center gap-2">
-            <span className="text-xl">📸</span>
+            <InstagramLogo
+              size={20}
+              weight="fill"
+              aria-hidden="true"
+              className="text-[#c13584] dark:text-[#f472b6]"
+            />
             <h3 className="font-semibold">{t("Instagram Direct")}</h3>
           </div>
           {igData?.connected ? (
@@ -173,7 +179,12 @@ export function CanalInstagramTikTokClient() {
       <Card className="p-6 space-y-4">
         <div className="flex items-center justify-between border-b pb-3">
           <div className="flex items-center gap-2">
-            <span className="text-xl">🎵</span>
+            <TiktokLogo
+              size={20}
+              weight="fill"
+              aria-hidden="true"
+              className="text-foreground"
+            />
             <h3 className="font-semibold">{t("TikTok Direct")}</h3>
           </div>
           {ttData?.connected ? (
