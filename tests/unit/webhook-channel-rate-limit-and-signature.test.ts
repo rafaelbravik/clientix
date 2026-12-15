@@ -1,7 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import {
   POST,
-  GET as getChannelWebhookHandshake,
   _clearWebhookSessionCacheForTest,
   _getWebhookSessionCacheSizeForTest,
   _getWebhookInFlightSizeForTest,
@@ -23,15 +22,6 @@ import {
 } from "@/lib/ai/dispatcher/rate-limit";
 import { NextRequest } from "next/server";
 import type * as InboundModule from "@/lib/channels/inbound";
-
-const { appDaMetaMock } = vi.hoisted(() => ({
-  appDaMetaMock: vi.fn(async () => ({
-    appSecret: "test-meta-secret",
-    verifyToken: "test-meta-verify-token",
-  })),
-}));
-
-vi.mock("@/lib/channels/meta/app", () => ({ appDaMeta: appDaMetaMock }));
 
 // Simulação de banco e serviços
 let mockSession: {
@@ -665,57 +655,5 @@ describe("POST /api/v1/webhooks/channel/[token] - Limites Atômicos, Sobrecarga 
     });
 
     expect(result).toMatchObject({ ok: false, code: "unauthorized", message: "bad_signature" });
-  });
-});
-
-describe("GET /api/v1/webhooks/channel/[token] - handshake nativo do Instagram", () => {
-  const token = "instagram-path-token-123456";
-
-  beforeEach(() => {
-    _clearWebhookSessionCacheForTest();
-    mockSession = {
-      id: "instagram-session",
-      organization_id: "org-instagram",
-      provider: "instagram",
-      display_name: "Instagram",
-      phone_number: null,
-      webhook_secret_encrypted: "encrypted-secret",
-      archived_at: null,
-    };
-    appDaMetaMock.mockResolvedValue({
-      appSecret: "test-meta-secret",
-      verifyToken: "test-meta-verify-token",
-    });
-  });
-
-  it("devolve o challenge cru somente com o verify token Meta configurado e sessão Instagram ativa", async () => {
-    const req = new NextRequest(
-      `https://crm.example/api/v1/webhooks/channel/${token}?hub.mode=subscribe&hub.verify_token=test-meta-verify-token&hub.challenge=challenge-raw`,
-    );
-    const res = await getChannelWebhookHandshake(req, { params: Promise.resolve({ token }) });
-
-    expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toContain("text/plain");
-    expect(await res.text()).toBe("challenge-raw");
-  });
-
-  it("recusa verify token incorreto e sessões que não sejam Instagram", async () => {
-    const wrongToken = new NextRequest(
-      `https://crm.example/api/v1/webhooks/channel/${token}?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=challenge`,
-    );
-    const rejected = await getChannelWebhookHandshake(wrongToken, {
-      params: Promise.resolve({ token }),
-    });
-    expect(rejected.status).toBe(403);
-
-    _clearWebhookSessionCacheForTest();
-    mockSession = { ...mockSession, provider: "telegram" };
-    const wrongProvider = new NextRequest(
-      `https://crm.example/api/v1/webhooks/channel/${token}?hub.mode=subscribe&hub.verify_token=test-meta-verify-token&hub.challenge=challenge`,
-    );
-    const notInstagram = await getChannelWebhookHandshake(wrongProvider, {
-      params: Promise.resolve({ token }),
-    });
-    expect(notInstagram.status).toBe(404);
   });
 });

@@ -993,11 +993,6 @@ const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
     motivo:
       "endpoint oficial da API do Telegram Bot (lib/channels/telegram/client.ts). Destino das chamadas de envio e webhook do canal Telegram.",
   },
-  "business-api.tiktok.com": {
-    categoria: "FORNECEDOR",
-    motivo:
-      "endpoint oficial da Business API do TikTok (lib/channels/tiktok/client.ts). Destino das chamadas de envio e mensagens do canal TikTok.",
-  },
   // ── painel do fornecedor: texto de tela apontando para o endereço DELE ────
   "platform.openai.com": {
     categoria: "CONSOLE",

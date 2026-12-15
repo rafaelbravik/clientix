@@ -9,13 +9,13 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { apiClient } from "@/lib/api/client";
 import { useT } from "@/hooks/i18n/useT";
+import { REDES_DO_PARCEIRO } from "@/lib/channels/navegacao-parceiro";
 
 const CANAIS_DISPONIVEIS = [
   { id: "whatsapp", label: "WhatsApp (QR / Cloud)" },
   { id: "telegram", label: "Telegram (Bot & MTProto)" },
   { id: "email", label: "E-mail (Inbox)" },
-  { id: "instagram", label: "Instagram Direct" },
-  { id: "tiktok", label: "TikTok Direct" },
+  ...REDES_DO_PARCEIRO,
   { id: "widget", label: "Chat do Site (Widget)" },
 ];
 
@@ -32,7 +32,6 @@ export function TenantLimitsCard({ organizationId }: { organizationId: string })
     campaigns: true,
     ai_agent: true,
     voice_calls: false,
-    comment_to_dm: true,
   });
 
   useEffect(() => {
@@ -54,13 +53,13 @@ export function TenantLimitsCard({ organizationId }: { organizationId: string })
         setPlan(d.plan || "standard");
         setMaxUsers(d.limits.max_users ?? "");
         setMaxChannels(d.limits.max_channels ?? "");
-        setAllowedChannels(d.limits.allowed_channels ?? ["whatsapp", "telegram", "email", "instagram", "tiktok", "widget"]);
+        setAllowedChannels(d.limits.allowed_channels ?? CANAIS_DISPONIVEIS.map((canal) => canal.id));
         if (d.limits.features) {
           setFeatures((prev) => ({ ...prev, ...d.limits.features }));
         }
       } catch {
         // Valores default caso novo
-        setAllowedChannels(["whatsapp", "telegram", "email", "instagram", "tiktok", "widget"]);
+        setAllowedChannels(CANAIS_DISPONIVEIS.map((canal) => canal.id));
       } finally {
         setLoading(false);
       }
@@ -204,14 +203,6 @@ export function TenantLimitsCard({ organizationId }: { organizationId: string })
               onChange={(e) => setFeatures((p) => ({ ...p, voice_calls: e.target.checked }))}
             />
             <span>{t("Chamadas de Voz")}</span>
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={features.comment_to_dm}
-              onChange={(e) => setFeatures((p) => ({ ...p, comment_to_dm: e.target.checked }))}
-            />
-            <span>{t("Comentário para DM")}</span>
           </label>
         </div>
       </div>

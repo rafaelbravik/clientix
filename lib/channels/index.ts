@@ -4,11 +4,9 @@
  */
 import { datafyAdapter } from "./adapters/datafy";
 import { emailAdapter } from "./adapters/email";
-import { instagramAdapter } from "./adapters/instagram";
 import { metaCloudAdapter } from "./adapters/meta-cloud";
 import { telegramAdapter } from "./adapters/telegram";
 import { telegramUserAdapter } from "./adapters/telegram-user";
-import { tiktokAdapter } from "./adapters/tiktok";
 import { wahaAdapter } from "./adapters/waha";
 import { webchatAdapter } from "./adapters/webchat";
 import { socialAdapter } from "./social/adapter";
@@ -28,8 +26,6 @@ const ADAPTERS: Record<ProviderDeMensagem, ChannelAdapter | null> = {
   telegram: telegramAdapter,
   telegram_user: telegramUserAdapter,
   email: emailAdapter,
-  instagram: instagramAdapter,
-  tiktok: tiktokAdapter,
   webchat: webchatAdapter,
 };
 

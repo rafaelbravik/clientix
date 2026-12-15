@@ -173,7 +173,7 @@ beforeEach(() => {
       max_users: 10,
       max_channels: 5,
       allowed_channels: ["whatsapp", "telegram", "telegram_user", "email", "instagram", "tiktok"],
-      features: { campaigns: true, ai_agent: true, voice_calls: true, comment_to_dm: true },
+      features: { campaigns: true, ai_agent: true, voice_calls: true },
     },
     error: null,
   };

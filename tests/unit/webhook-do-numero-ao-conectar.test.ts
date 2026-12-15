@@ -143,7 +143,7 @@ function makeDb(opts: { sessions?: Linha[]; recusaColunaDoDesfecho?: boolean } =
           max_users: 3,
           max_channels: 1,
           allowed_channels: ["whatsapp", "email"],
-          features: { campaigns: false, ai_agent: true, voice_calls: false, comment_to_dm: false },
+          features: { campaigns: false, ai_agent: true, voice_calls: false },
         }];
         const achados = planos.filter((plano) => this.filtros.every(([coluna, valor]) => plano[coluna] === valor));
         return { data: this.unica ? (achados[0] ?? null) : achados, error: null };

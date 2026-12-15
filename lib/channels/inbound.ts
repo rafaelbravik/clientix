@@ -23,18 +23,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   CHANNEL_PROVIDER_DATAFY,
   CHANNEL_PROVIDER_EMAIL,
-  CHANNEL_PROVIDER_INSTAGRAM,
   CHANNEL_PROVIDER_TELEGRAM,
-  CHANNEL_PROVIDER_TIKTOK,
   CHANNEL_PROVIDER_ZERNIO,
 } from "./capabilities";
 import { ingestTelegramInbound } from "./telegram/ingest";
 import { ingestEmailInbound, type EmailInboundPayload } from "./email/ingest";
-import { ingestInstagramWebhook } from "./instagram/ingest";
-import type { InstagramWebhookPayload } from "./instagram/types";
-import { ingestTikTokWebhook } from "./tiktok/ingest";
-import { verifyTikTokSignature } from "./tiktok/webhook";
-import type { TikTokWebhookPayload } from "./tiktok/types";
 import { canalGraphParceiroLigado } from "./graph-parceiro/credentials";
 import { graphPartnerRefsDaSessao } from "./graph-parceiro/session";
 import {
@@ -56,7 +49,6 @@ import {
 import { aplicarEdicaoZernio, ingestZernioInbound } from "./zernio/ingest";
 import { lerEnvelopeZernio } from "./zernio/envelope";
 import { parseZernioEdicao, verifyZernioSignature } from "./zernio/webhook";
-import { verifyMetaSignature } from "./meta/webhook";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { ChannelProvider } from "./types";
 
@@ -149,15 +141,10 @@ export function acceptsInboundWebhook(provider: string): boolean {
   // O canal Datafy é opcional da instalação: desligado, a entrada dele não
   // existe — nem para quem tem o token de uma sessão gravada antes.
   if (provider === CHANNEL_PROVIDER_DATAFY) return canalGraphParceiroLigado();
-  if (
-    provider === CHANNEL_PROVIDER_TELEGRAM ||
+  return provider === CHANNEL_PROVIDER_TELEGRAM ||
     provider === CHANNEL_PROVIDER_EMAIL ||
-    provider === CHANNEL_PROVIDER_INSTAGRAM ||
-    provider === CHANNEL_PROVIDER_TIKTOK
-  ) {
-    return true;
-  }
-  return provider === CHANNEL_PROVIDER_ZERNIO || provider === CHANNEL_PROVIDER_SOCIAL;
+    provider === CHANNEL_PROVIDER_ZERNIO ||
+    provider === CHANNEL_PROVIDER_SOCIAL;
 }
 
 /** Authenticate before archiving raw payloads. The handler repeats this guard for non-HTTP callers. */
@@ -172,17 +159,6 @@ export function verifyInboundWebhookSignature(
     if (!secret || secret.length < MIN_SECRET_LEN) return false;
     const headerSecret = headers.get("x-webhook-secret") || headers.get("x-email-secret") || headers.get("authorization")?.replace(/^Bearer\s+/i, "");
     return secretMatches(headerSecret, secret);
-  }
-  if (provider === CHANNEL_PROVIDER_INSTAGRAM) {
-    const appSecret = secret || process.env.META_APP_SECRET;
-    if (!appSecret || appSecret.length < MIN_SECRET_LEN) return false;
-    const headerSig = headers.get("x-hub-signature-256");
-    return verifyMetaSignature(raw, headerSig, appSecret);
-  }
-  if (provider === CHANNEL_PROVIDER_TIKTOK) {
-    if (!secret || secret.length < MIN_SECRET_LEN) return false;
-    const headerSig = headers.get("tiktok-signature") || headers.get("x-tiktok-signature") || headers.get("x-signature");
-    return verifyTikTokSignature(raw, headerSig, secret);
   }
   if (!secret || secret.length < MIN_SECRET_LEN) return false;
   // Cada canal assina do seu jeito; o esquema do Datafy está em `graph-parceiro/webhook`.
@@ -342,53 +318,11 @@ export async function handleInboundWebhook(
       return telegramInbound(admin, input);
     case CHANNEL_PROVIDER_EMAIL:
       return emailInbound(admin, input);
-    case CHANNEL_PROVIDER_INSTAGRAM:
-      return instagramInbound(admin, input);
-    case CHANNEL_PROVIDER_TIKTOK:
-      return tiktokInbound(admin, input);
     default:
       // Token de um canal que não entra por aqui. É configuração trocada, não
       // ataque — mas processar seria ler o payload com o parser errado.
       return { ok: false, code: "provider_mismatch", message: "canal não recebe por esta rota" };
   }
-}
-
-async function instagramInbound(
-  admin: SupabaseClient,
-  input: InboundWebhookInput,
-): Promise<InboundWebhookOutcome> {
-  let payload: unknown;
-  try {
-    payload = JSON.parse(input.rawBody);
-  } catch {
-    return { ok: false, code: "invalid_json", message: "invalid_json" };
-  }
-
-  const result = await ingestInstagramWebhook(
-    admin,
-    payload as InstagramWebhookPayload,
-    input.session.organization_id,
-  );
-  return { ok: true, body: { ...result } };
-}
-
-async function tiktokInbound(
-  admin: SupabaseClient,
-  input: InboundWebhookInput,
-): Promise<InboundWebhookOutcome> {
-  let payload: unknown;
-  try {
-    payload = JSON.parse(input.rawBody);
-  } catch {
-    return { ok: false, code: "invalid_json", message: "invalid_json" };
-  }
-
-  const result = await ingestTikTokWebhook(
-    admin,
-    payload as TikTokWebhookPayload,
-    input.session.organization_id,
-  );
-  return { ok: true, body: { ...result } };
 }
 
 function parseEmailWebhookPayload(raw: string): EmailInboundPayload | null {

@@ -11,7 +11,6 @@ const FEATURES = [
   ["campaigns", "Campanhas"],
   ["ai_agent", "Agente de IA"],
   ["voice_calls", "Chamadas de voz"],
-  ["comment_to_dm", "Comentário para mensagem"],
 ] as const;
 
 type FeatureKey = (typeof FEATURES)[number][0];
@@ -164,13 +163,7 @@ export function PlatformPlansClient({
                           onChange={(event) => updatePlan(plan.slug, { features: { ...plan.features, [key]: event.target.checked } })}
                           disabled={!canEdit || saving !== null}
                         />
-                        {key === "campaigns"
-                          ? t("Campanhas")
-                          : key === "ai_agent"
-                            ? t("Agente de IA")
-                            : key === "voice_calls"
-                              ? t("Chamadas de voz")
-                              : t("Comentário para mensagem")}
+                        {key === "campaigns" ? t("Campanhas") : key === "ai_agent" ? t("Agente de IA") : t("Chamadas de voz")}
                       </label>
                     ))}
                   </div>
