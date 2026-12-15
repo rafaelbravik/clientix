@@ -144,6 +144,14 @@ export default async function LoginPage({
       <div className="space-y-2 text-center text-sm">
         <p>
           <Link
+            href="/curso"
+            className="font-medium text-text-muted underline underline-offset-4 hover:text-text"
+          >
+            {t("Conheça a central de aprendizagem")}
+          </Link>
+        </p>
+        <p>
+          <Link
             href="/login/forgot"
             className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
           >

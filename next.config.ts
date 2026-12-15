@@ -20,6 +20,8 @@ const nextConfig: NextConfig = {
   // Customer builds run from an isolated filtered copy nested below the repo.
   // Pin Turbopack to that copy instead of inferring the original parent root.
   turbopack: { root: process.cwd() },
+  // A central de aprendizagem local também é acessada pelo IP de loopback.
+  allowedDevOrigins: ["127.0.0.1"],
   // Customer images do not ship application source maps. The vendor build keeps
   // its existing Sentry/source-map behavior.
   productionBrowserSourceMaps: isCustomerBuild ? false : undefined,
