@@ -2,6 +2,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ShareNetwork } from "@/lib/ui/icons";
 
 import { RedesSociaisClient } from "./RedesSociaisClient";
 import { CanalTelegramClient } from "./CanalTelegramClient";
@@ -187,7 +188,10 @@ export function ConexoesShell({
         >
           <TabsList>
             <TabsTrigger value="whatsapp">{t("WhatsApp")}</TabsTrigger>
-            <TabsTrigger value="sociais">{t("Redes sociais")}</TabsTrigger>
+            <TabsTrigger value="sociais" className="gap-2">
+              <ShareNetwork size={16} weight="regular" className="text-muted-foreground" aria-hidden />
+              {t("Redes sociais")}
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="whatsapp" className="mt-0">
             <Tabs
