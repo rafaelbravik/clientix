@@ -30,7 +30,6 @@ import { logger } from "@/lib/logger";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { fail, ok } from "@/lib/api/wrappers";
-import { appDaMeta } from "@/lib/channels/meta/app";
 import { abrirArquivoDoWebhook, fecharArquivoDoWebhook } from "@/lib/channels/arquivo-de-webhook";
 import {
   acceptsInboundWebhook,
@@ -75,53 +74,6 @@ export {
   _getSessionToTokenSizeForTest,
   _getTokenEpochsSizeForTest,
 };
-
-/**
- * Meta webhook verification handshake for a native Instagram session.
- * The path token resolves the active Instagram tenant/session; the installation
- * Meta verify token authenticates the handshake, matching the native Meta
- * webhook contract. Other channel sessions never receive a challenge here.
- */
-export async function GET(
-  req: NextRequest,
-  ctx: { params: Promise<{ token: string }> },
-): Promise<Response> {
-  const { token } = await ctx.params;
-  const query = req.nextUrl.searchParams;
-  const challenge = query.get("hub.challenge");
-
-  if (!token || token.length < 8) return new NextResponse("not found", { status: 404 });
-
-  try {
-    const { sessao } = await resolveSessionForToken(token, { includeSecret: false });
-    if (!sessao || sessao.archived_at || sessao.provider !== "instagram") {
-      return new NextResponse("not found", { status: 404 });
-    }
-  } catch {
-    return new NextResponse("temporarily unavailable", { status: 503 });
-  }
-
-  // A configuração nativa usa o mesmo verify token da aplicação Meta que o
-  // handshake oficial do WhatsApp. O path token resolve a sessão/tenant; ele
-  // não substitui a credencial `META_WEBHOOK_VERIFY_TOKEN` do protocolo Meta.
-  const { verifyToken } = await appDaMeta();
-  if (
-    query.get("hub.mode") !== "subscribe" ||
-    !verifyToken ||
-    query.get("hub.verify_token") !== verifyToken ||
-    challenge === null
-  ) {
-    return new NextResponse("forbidden", { status: 403 });
-  }
-
-  return new NextResponse(challenge, {
-    status: 200,
-    headers: {
-      "content-type": "text/plain",
-      "cache-control": "no-store",
-    },
-  });
-}
 
 export async function POST(
   req: NextRequest,

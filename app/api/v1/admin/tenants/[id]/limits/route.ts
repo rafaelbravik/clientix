@@ -29,7 +29,6 @@ const patchLimitsSchema = z.object({
           campaigns: z.boolean().optional(),
           ai_agent: z.boolean().optional(),
           voice_calls: z.boolean().optional(),
-          comment_to_dm: z.boolean().optional(),
         })
         .optional(),
     })

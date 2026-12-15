@@ -14,8 +14,8 @@ const CANAIS_DISPONIVEIS = [
   { id: "whatsapp", label: "WhatsApp (QR / Cloud)" },
   { id: "telegram", label: "Telegram (Bot & MTProto)" },
   { id: "email", label: "E-mail (Inbox)" },
-  { id: "instagram", label: "Instagram Direct" },
-  { id: "tiktok", label: "TikTok Direct" },
+  { id: "instagram", label: "Instagram (Zernio)" },
+  { id: "tiktok", label: "TikTok (Zernio)" },
   { id: "widget", label: "Chat do Site (Widget)" },
 ];
 
@@ -32,7 +32,6 @@ export function TenantLimitsCard({ organizationId }: { organizationId: string })
     campaigns: true,
     ai_agent: true,
     voice_calls: false,
-    comment_to_dm: true,
   });
 
   useEffect(() => {
@@ -204,14 +203,6 @@ export function TenantLimitsCard({ organizationId }: { organizationId: string })
               onChange={(e) => setFeatures((p) => ({ ...p, voice_calls: e.target.checked }))}
             />
             <span>{t("Chamadas de Voz")}</span>
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={features.comment_to_dm}
-              onChange={(e) => setFeatures((p) => ({ ...p, comment_to_dm: e.target.checked }))}
-            />
-            <span>{t("Comentário para DM")}</span>
           </label>
         </div>
       </div>

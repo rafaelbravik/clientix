@@ -128,8 +128,8 @@ export function SectionPatterns() {
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: 14, border: "1px solid var(--ds-border)", borderRadius: 8 }}>
               <div>
-                <div style={{ fontWeight: 500 }}>Instagram Direct</div>
-                <div style={{ fontSize: 12, color: "var(--ds-text-muted)" }}>Token expirou — reconecte</div>
+                <div style={{ fontWeight: 500 }}>Instagram · Zernio</div>
+                <div style={{ fontSize: 12, color: "var(--ds-text-muted)" }}>Conectado via Zernio</div>
               </div>
               <button className="ds-btn ds-btn--secondary">Reconectar</button>
             </div>

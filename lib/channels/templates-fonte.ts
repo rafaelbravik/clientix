@@ -50,8 +50,6 @@ const FONTE: Record<ProviderDeMensagem, FonteDeTemplates | null> = {
   telegram: null,
   telegram_user: null,
   email: null,
-  instagram: null,
-  tiktok: null,
   webchat: null,
 };
 

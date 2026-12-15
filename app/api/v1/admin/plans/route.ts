@@ -24,7 +24,6 @@ const updateSchema = z.object({
     campaigns: z.boolean(),
     ai_agent: z.boolean(),
     voice_calls: z.boolean(),
-    comment_to_dm: z.boolean(),
   }).strict(),
 }).strict();
 

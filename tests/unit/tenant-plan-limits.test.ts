@@ -670,7 +670,7 @@ function mockSubscriptionClient(subscription: Record<string, unknown> | null) {
       max_users: 3,
       max_channels: 1,
       allowed_channels: ["whatsapp", "email"],
-      features: { campaigns: false, ai_agent: true, voice_calls: false, comment_to_dm: false },
+      features: { campaigns: false, ai_agent: true, voice_calls: false },
     },
     pro: {
       slug: "pro",
@@ -678,7 +678,7 @@ function mockSubscriptionClient(subscription: Record<string, unknown> | null) {
       max_users: 10,
       max_channels: 5,
       allowed_channels: ["whatsapp", "telegram", "email", "instagram"],
-      features: { campaigns: true, ai_agent: true, voice_calls: true, comment_to_dm: true },
+      features: { campaigns: true, ai_agent: true, voice_calls: true },
     },
     enterprise: {
       slug: "enterprise",
@@ -686,7 +686,7 @@ function mockSubscriptionClient(subscription: Record<string, unknown> | null) {
       max_users: null,
       max_channels: null,
       allowed_channels: null,
-      features: { campaigns: true, ai_agent: true, voice_calls: true, comment_to_dm: true },
+      features: { campaigns: true, ai_agent: true, voice_calls: true },
     },
   };
 
