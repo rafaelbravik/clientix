@@ -204,10 +204,6 @@ export function TenantLimitsCard({ organizationId }: { organizationId: string })
             />
             <span>{t("Chamadas de Voz")}</span>
           </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-          </label>
         </div>
       </div>
 

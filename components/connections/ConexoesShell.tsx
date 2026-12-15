@@ -187,7 +187,7 @@ export function ConexoesShell({
           className="flex flex-col gap-4"
         >
           <TabsList>
-            <TabsTrigger value="whatsapp">{t("WhatsApp")}</TabsTrigger>
+            <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
             <TabsTrigger value="sociais" className="gap-2">
               <ShareNetwork size={16} weight="regular" className="text-muted-foreground" aria-hidden />
               {t("Redes sociais")}

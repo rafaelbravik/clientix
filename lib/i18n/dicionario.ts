@@ -37,6 +37,7 @@ import type { Idioma } from "./idiomas";
 type Traducoes = Record<string, Partial<Record<Exclude<Idioma, "pt-BR">, string>>>;
 
 export const DICIONARIO: Traducoes = {
+  "WhatsApp": { es: "WhatsApp" },
   // Traduções das telas administrativas e da licença Customer.
   "Entrar no painel do proprietário": { es: "Entrar en el panel del propietario" },
   "Observações internas": { es: "Notas internas" },

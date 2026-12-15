@@ -4,8 +4,8 @@
   "schema_target": "9071",
   "baseline": {
     "file": "baseline.sql",
-    "checksum": "c3d22409c18ed6b2667c374d2204e8c354d8aa71ef25d95d34df0de69021beb7",
-    "size_bytes": 2614352,
+    "checksum": "094668123418607e50877d727db93bf01669fa8699b832baa06acd9e10c0911d",
+    "size_bytes": 2614144,
     "incorporated_through_sequence": 9071
   },
   "migrations": [

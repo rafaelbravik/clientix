@@ -155,7 +155,7 @@ export function PlatformPlansClient({
                 <fieldset className="space-y-2">
                   <legend className="text-sm font-medium">{t("Recursos")}</legend>
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {FEATURES.map(([key, label]) => (
+                    {FEATURES.map(([key]) => (
                       <label key={key} className="flex items-center gap-2 text-sm">
                         <input
                           type="checkbox"
@@ -163,7 +163,7 @@ export function PlatformPlansClient({
                           onChange={(event) => updatePlan(plan.slug, { features: { ...plan.features, [key]: event.target.checked } })}
                           disabled={!canEdit || saving !== null}
                         />
-                        {t(label)}
+                        {key === "campaigns" ? t("Campanhas") : key === "ai_agent" ? t("Agente de IA") : t("Chamadas de voz")}
                       </label>
                     ))}
                   </div>

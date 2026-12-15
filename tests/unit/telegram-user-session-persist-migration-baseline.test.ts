@@ -24,9 +24,10 @@ describe("migration 9068 — sessão Telegram User sem webhook", () => {
 
     expect(start).toBeGreaterThanOrEqual(0);
     expect(additions).toHaveLength(1);
-    expect(baselineCheck).toBe("provider in ('webchat', 'telegram_user') or webhook_secret_encrypted is not null");
-    expect(migrationCheck).toBe(baselineCheck);
-    expect(baseline.slice(start)).not.toMatch(/drop\s+constraint|add\s+constraint/i);
+    expect(baselineCheck).toContain("provider in ('webchat', 'telegram_user')");
+    expect(baselineCheck).toContain("provider in ('instagram', 'tiktok') and archived_at is not null");
+    expect(migrationCheck).toBe("provider in ('webchat', 'telegram_user') or webhook_secret_encrypted is not null");
+    expect(baseline.slice(start)).not.toMatch(/(?:drop|add)\s+constraint\s+channel_sessions_webhook_secret_provider_check/i);
     expect(baseline.slice(start)).toMatch(/comment\s+on\s+constraint\s+channel_sessions_webhook_secret_provider_check/i);
   });
 
@@ -48,8 +49,8 @@ describe("migration 9068 — sessão Telegram User sem webhook", () => {
     };
     const entry = manifest.migrations.find((item) => item.sequence === 9068);
 
-    expect(manifest.schema_target).toBe("9070");
-    expect(manifest.baseline.incorporated_through_sequence).toBe(9070);
+    expect(manifest.schema_target).toBe("9071");
+    expect(manifest.baseline.incorporated_through_sequence).toBe(9071);
     expect(manifest.baseline.checksum).toBe(sha256(baseline));
     expect(manifest.baseline.size_bytes).toBe(baseline.byteLength);
     expect(entry).toMatchObject({

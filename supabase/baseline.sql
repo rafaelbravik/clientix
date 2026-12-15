@@ -48925,7 +48925,9 @@ alter table public.channel_sessions
   drop constraint if exists channel_sessions_webhook_secret_provider_check;
 alter table public.channel_sessions
   add constraint channel_sessions_webhook_secret_provider_check
-  check (provider in ('webchat', 'telegram_user') or webhook_secret_encrypted is not null);
+  check (provider in ('webchat', 'telegram_user')
+    or (provider in ('instagram', 'tiktok') and archived_at is not null)
+    or webhook_secret_encrypted is not null);
 
 -- Provider/ref/conversation CHECKs already have one canonical final block above.
 -- It carries the WebChat value; duplicating drop+add here would make baseline
@@ -51604,16 +51606,7 @@ UPDATE public.channel_sessions
  WHERE provider IN ('instagram', 'tiktok')
    AND archived_at IS NULL;
 
-ALTER TABLE public.channel_sessions
-  DROP CONSTRAINT IF EXISTS channel_sessions_webhook_secret_provider_check;
-
-ALTER TABLE public.channel_sessions
-  ADD CONSTRAINT channel_sessions_webhook_secret_provider_check
-  CHECK (
-    provider IN ('webchat', 'telegram_user')
-    OR (provider IN ('instagram', 'tiktok') AND archived_at IS NOT NULL)
-    OR webhook_secret_encrypted IS NOT NULL
-  );
+-- A definição final de channel_sessions_webhook_secret_provider_check está no bloco canônico acima.
 
 COMMENT ON CONSTRAINT channel_sessions_webhook_secret_provider_check ON public.channel_sessions IS
   'Providers com webhook exigem segredo; WebChat e Telegram User não recebem webhooks, e sessões nativas legadas de Instagram/TikTok ficam arquivadas sem credenciais.';
@@ -51627,11 +51620,11 @@ UPDATE public.channel_sessions
  WHERE provider IN ('instagram', 'tiktok');
 
 ALTER TABLE public.channel_sessions
-  DROP CONSTRAINT IF EXISTS channel_sessions_native_direct_archived_check;
+  drop constraint if exists channel_sessions_native_direct_archived_check;
 
 ALTER TABLE public.channel_sessions
-  ADD CONSTRAINT channel_sessions_native_direct_archived_check
-  CHECK (provider NOT IN ('instagram', 'tiktok') OR archived_at IS NOT NULL);
+  add constraint channel_sessions_native_direct_archived_check
+  check (provider NOT IN ('instagram', 'tiktok') OR archived_at IS NOT NULL);
 
 -- Estas regras pertencem somente ao transporte nativo. Desativamos sem apagar
 -- a configuração histórica da empresa.
@@ -51643,13 +51636,13 @@ UPDATE public.instagram_comment_rules
 -- A matriz de recursos não oferece mais Comment-to-DM. Os canais permitidos
 -- continuam com os mesmos IDs, usados pelo fluxo social via Zernio.
 ALTER TABLE public.platform_plan_catalog
-  DROP CONSTRAINT IF EXISTS platform_plan_catalog_features_shape;
+  drop constraint if exists platform_plan_catalog_features_shape;
 
 UPDATE public.platform_plan_catalog
    SET features = features - 'comment_to_dm';
 
 ALTER TABLE public.platform_plan_catalog
-  ADD CONSTRAINT platform_plan_catalog_features_shape CHECK (
+  add constraint platform_plan_catalog_features_shape CHECK (
     (features ? 'campaigns' AND jsonb_typeof(features->'campaigns') = 'boolean')
     AND (features ? 'ai_agent' AND jsonb_typeof(features->'ai_agent') = 'boolean')
     AND (features ? 'voice_calls' AND jsonb_typeof(features->'voice_calls') = 'boolean')
