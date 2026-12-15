@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Central pública de aprendizagem",
+    "subtitle": "Material educativo e demonstrações locais sem acesso a dados da organização",
+    "quality_profile": "standard"
+  },
+  "lanes": [
+    { "id": "pessoa", "label": "Pessoa" },
+    { "id": "aplicativo", "label": "Aplicativo" },
+    { "id": "conteudo", "label": "Conteúdo estático" }
+  ],
+  "mainPath": ["login", "curso", "catalogo"],
+  "nodes": [
+    { "id": "login", "lane": "pessoa", "col": 0, "type": "ui", "label": "Login: link público para a central" },
+    { "id": "curso", "lane": "aplicativo", "col": 1, "type": "ui", "label": "/curso: CursoClient, leitura sem sessão ou dados de tenant" },
+    { "id": "catalogo", "lane": "conteudo", "col": 2, "type": "service", "label": "catalogo.json + public/curso: módulos, lições, passos e imagens anotadas" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "login", "to": "curso", "label": "link Conheça a central de aprendizagem → /curso" },
+    { "id": "e2", "from": "catalogo", "to": "curso", "label": "conteúdo estático renderizado pela página e demonstração local" }
+  ],
+  "cards": [
+    {
+      "title": "Limites deliberados",
+      "items": [
+        "Leitura educativa e simulações locais; a central não cria nem altera registros do CRM.",
+        "Não consome conversa ou configuração de organização e não exige sessão autenticada.",
+        "Por ser uma peça de leitura, não emite audit ou atividade operacional; seu conteúdo pode ser atualizado no catálogo."
+      ]
+    }
+  ]
+}

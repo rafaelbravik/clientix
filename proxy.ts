@@ -84,6 +84,7 @@ export async function proxy(request: NextRequest) {
     request.headers.get("accept")?.includes("text/html") === true &&
     !pathname.startsWith("/api/") &&
     pathname !== "/setup" &&
+    pathname !== "/curso" &&
     !pathname.startsWith("/legal/") &&
     !pathname.startsWith("/chat/") &&
     !pathname.startsWith("/email-templates/");
