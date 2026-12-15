@@ -351,6 +351,22 @@ describe("apiClient — quando a organização some debaixo da tela", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it("uma resposta de outra rota não libera a recarga após nova montagem", async () => {
+    const { apiClient: cliente } = await import("@/lib/api/client");
+    fetchMock.mockResolvedValue(semOrganizacao());
+    await expect(cliente.get("/api/v1/conversations")).rejects.toThrow();
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    // Uma resposta válida de outra rota não prova que a organização voltou.
+    vi.resetModules();
+    const { apiClient: recarregado } = await import("@/lib/api/client");
+    fetchMock.mockResolvedValue(jsonResponse(200, { data: [] }));
+    await recarregado.get("/api/v1/notifications");
+    fetchMock.mockResolvedValue(semOrganizacao());
+    await expect(recarregado.get("/api/v1/conversations")).rejects.toThrow();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it("depois que a instalação volta a responder, uma revogação futura recarrega de novo", async () => {
     // A marca tem de ser limpa no sucesso, senão a aba fica imune para sempre:
     // a pessoa entra de novo, é revogada de novo, e nada acontece.
