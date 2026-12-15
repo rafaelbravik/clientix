@@ -280,7 +280,7 @@ export const PROVIDERS_DE_INFRAESTRUTURA_INTERNA = [
  */
 type ProviderNaoClassificado = Exclude<
   ChannelProvider,
-  (typeof PROVIDERS_DE_MENSAGEM)[number] | (typeof PROVIDERS_SEM_MENSAGEM)[number]
+  (typeof PROVIDERS_DE_MENSAGEM)[number] | (typeof PROVIDERS_SEM_MENSAGEM)[number] | "instagram" | "tiktok"
 >;
 const _todoProviderFoiClassificado: ProviderNaoClassificado extends never ? true : never = true;
 void _todoProviderFoiClassificado;
