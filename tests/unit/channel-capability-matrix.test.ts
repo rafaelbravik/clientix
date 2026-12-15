@@ -26,8 +26,6 @@ const PROVIDERS = [
   "telegram",
   "telegram_user",
   "email",
-  "instagram",
-  "tiktok",
   "webchat",
 ] as const satisfies readonly ProviderDeMensagem[];
 

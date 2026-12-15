@@ -48,14 +48,14 @@
       "lane": "app",
       "col": 4,
       "type": "service",
-      "label": "Resolvedores de Meta, Google, Telegram e e-mail; credenciais TikTok Business continuam no tenant"
+      "label": "Resolvedores de Meta, Google, Telegram e e-mail; perfis sociais são autorizados pelo Zernio"
     },
     {
       "id": "contas",
       "lane": "operador",
       "col": 5,
       "type": "frontend",
-      "label": "Conexões de cada tenant no Customer — contas, IDs e tokens próprios, inclusive TikTok Business"
+      "label": "Conexões de cada tenant no Customer — contas próprias e perfis sociais autorizados pelo Zernio"
     },
     {
       "id": "auditoria",
@@ -69,7 +69,7 @@
       "lane": "provedores",
       "col": 5,
       "type": "external",
-      "label": "Meta, Google, Telegram, serviço de e-mail e TikTok Business"
+      "label": "Meta, Google, Telegram, serviço de e-mail e Zernio"
     }
   ],
   "edges": [

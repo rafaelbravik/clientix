@@ -34,7 +34,7 @@ function fixture(linha: Partial<typeof channel> & { phone_number?: string | null
           max_users: 3,
           max_channels: 1,
           allowed_channels: ["whatsapp", "email"],
-          features: { campaigns: false, ai_agent: true, voice_calls: false, comment_to_dm: false },
+          features: { campaigns: false, ai_agent: true, voice_calls: false },
         };
         const query = {
           select: () => query,

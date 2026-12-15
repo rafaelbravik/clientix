@@ -248,26 +248,16 @@ describe("a sétima cópia não nasce", () => {
       trecho: "display_name: payload.data.display_name ?? displayName,",
       motivo: "nome da organização/tenant no console Owner, não rótulo de contato",
     },
-    // ── canais e sessões sociais (0503-0507): nomes do canal/bot/inbox em channel_sessions ──
+    // ── canais ainda ativos: nomes do canal/bot/inbox em channel_sessions ──
     {
       arquivo: "app/api/v1/channels/email/route.ts",
       trecho: "display_name: display_name || email_address,",
       motivo: "grava display_name de channel_sessions do e-mail, não de contato",
     },
     {
-      arquivo: "app/api/v1/channels/instagram/route.ts",
-      trecho: 'display_name: display_name ?? account.name ?? account.username ?? "Instagram Direct",',
-      motivo: "grava display_name de channel_sessions do Instagram Direct, não de contato",
-    },
-    {
       arquivo: "app/api/v1/channels/telegram/route.ts",
       trecho: "const botName = display_name || me.first_name || me.username || `Bot ${botIdStr}`;",
       motivo: "nome de exibição da sessão do bot Telegram, não de contato",
-    },
-    {
-      arquivo: "app/api/v1/channels/tiktok/route.ts",
-      trecho: 'display_name: display_name ?? info.display_name ?? info.username ?? "TikTok Business",',
-      motivo: "grava display_name de channel_sessions do TikTok Business, não de contato",
     },
     {
       arquivo: "components/connections/CanalEmailClient.tsx",
@@ -278,11 +268,6 @@ describe("a sétima cópia não nasce", () => {
       arquivo: "components/connections/CanalTelegramClient.tsx",
       trecho: 'botData.display_name || botData.username || "Bot Conectado"',
       motivo: "título do card de conexão do bot Telegram (channel_sessions), não de contato",
-    },
-    {
-      arquivo: "lib/channels/adapters/tiktok.ts",
-      trecho: "detail: info.display_name ?? null,",
-      motivo: "nome comercial da conta TikTok retornado pela API da plataforma no healthcheck",
     },
   ];
 

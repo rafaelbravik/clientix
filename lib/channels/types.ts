@@ -9,6 +9,7 @@ import type { OutboundMedia } from "@/lib/waha/media-send";
 
 export type { OutboundMedia };
 
+// `instagram` e `tiktok` permanecem no vocabulário apenas para ler sessões históricas arquivadas.
 export type ChannelProvider = "waha" | "meta_cloud" | "zernio" | "zernio_social" | "wacalls" | "datafy" | "telegram" | "email" | "instagram" | "tiktok" | "telegram_user" | "webchat";
 
 /**
@@ -26,7 +27,7 @@ export type ChannelProvider = "waha" | "meta_cloud" | "zernio" | "zernio_social"
  * banco já aceitava `'wacalls'` enquanto este union não — e uma organização que
  * pareasse voz derrubava `getAdapter` com `unknown_channel_provider`.
  */
-export type ProviderDeMensagem = Exclude<ChannelProvider, "wacalls">;
+export type ProviderDeMensagem = Exclude<ChannelProvider, "wacalls" | "instagram" | "tiktok">;
 
 export interface ChannelCapabilities {
   /** Pode enviar texto livre a qualquer momento? false = exige template fora da janela. */

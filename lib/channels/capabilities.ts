@@ -132,28 +132,6 @@ export const CHANNEL_CAPABILITIES: Record<ProviderDeMensagem, ChannelCapabilitie
     costPerMessage: false,
     alteraMensagemEnviada: false,
   },
-  instagram: {
-    freeformOutsideWindow: false,
-    requiresTemplates: false,
-    canManageTemplates: false,
-    banRisk: false,
-    minIntervalMs: 1000,
-    voiceNote: "server-convert",
-    groups: "none",
-    costPerMessage: false,
-    alteraMensagemEnviada: false,
-  },
-  tiktok: {
-    freeformOutsideWindow: false,
-    requiresTemplates: false,
-    canManageTemplates: false,
-    banRisk: false,
-    minIntervalMs: 1000,
-    voiceNote: "server-convert",
-    groups: "none",
-    costPerMessage: false,
-    alteraMensagemEnviada: false,
-  },
   telegram_user: {
     freeformOutsideWindow: true,
     requiresTemplates: false,
@@ -206,10 +184,6 @@ export const CHANNEL_PROVIDER_DATAFY: ChannelProvider = "datafy";
 export const CHANNEL_PROVIDER_TELEGRAM: ChannelProvider = "telegram";
 /** Canal E-mail no Inbox. */
 export const CHANNEL_PROVIDER_EMAIL: ChannelProvider = "email";
-/** Canal Instagram Direct Nativo (Meta Graph API). */
-export const CHANNEL_PROVIDER_INSTAGRAM: ChannelProvider = "instagram";
-/** Canal TikTok Messaging API for Business. */
-export const CHANNEL_PROVIDER_TIKTOK: ChannelProvider = "tiktok";
 /** Canal Telegram Usuário / Userbot (MTProto). */
 export const CHANNEL_PROVIDER_TELEGRAM_USER: ChannelProvider = "telegram_user";
 /** Chat incorporável atendido pelo próprio Inbox do Clientix. */
@@ -240,8 +214,6 @@ export const PROVIDERS_DE_MENSAGEM = [
   "datafy",
   "telegram",
   "email",
-  "instagram",
-  "tiktok",
   "telegram_user",
   "webchat",
 ] as const satisfies readonly ProviderDeMensagem[];

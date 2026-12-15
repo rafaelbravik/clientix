@@ -8,7 +8,6 @@ export interface PlanFeatureMatrix {
   campaigns: boolean;
   ai_agent: boolean;
   voice_calls: boolean;
-  comment_to_dm: boolean;
 }
 
 export interface PlanLimits {
@@ -32,7 +31,6 @@ export const DEFAULT_PLAN_LIMITS: Record<TenantPlan, PlanLimits> = {
       campaigns: false,
       ai_agent: true,
       voice_calls: false,
-      comment_to_dm: false,
     },
   },
   pro: {
@@ -44,7 +42,6 @@ export const DEFAULT_PLAN_LIMITS: Record<TenantPlan, PlanLimits> = {
       campaigns: true,
       ai_agent: true,
       voice_calls: true,
-      comment_to_dm: true,
     },
   },
   enterprise: {
@@ -56,7 +53,6 @@ export const DEFAULT_PLAN_LIMITS: Record<TenantPlan, PlanLimits> = {
       campaigns: true,
       ai_agent: true,
       voice_calls: true,
-      comment_to_dm: true,
     },
   },
 };
@@ -113,7 +109,7 @@ function mergePlanOverrides(
   const sanitizedFeatures: PlanFeatureMatrix = { ...base.features };
   if (typeof overrides.features === "object" && overrides.features !== null && !Array.isArray(overrides.features)) {
     const fOverrides = overrides.features as Record<string, unknown>;
-    for (const key of ["campaigns", "ai_agent", "voice_calls", "comment_to_dm"] as const) {
+    for (const key of ["campaigns", "ai_agent", "voice_calls"] as const) {
       if (typeof fOverrides[key] === "boolean") {
         sanitizedFeatures[key] = fOverrides[key];
       }
@@ -234,16 +230,15 @@ export async function resolveTenantPlanLimitsFromCatalog(
     return null;
   }
   const featureValues = row.features as Record<string, unknown>;
-  if (!("campaigns" in featureValues && "ai_agent" in featureValues && "voice_calls" in featureValues && "comment_to_dm" in featureValues)) {
+  if (!("campaigns" in featureValues && "ai_agent" in featureValues && "voice_calls" in featureValues)) {
     return null;
   }
-  if (![featureValues.campaigns, featureValues.ai_agent, featureValues.voice_calls, featureValues.comment_to_dm].every((value) => typeof value === "boolean")) {
+  if (![featureValues.campaigns, featureValues.ai_agent, featureValues.voice_calls].every((value) => typeof value === "boolean")) {
     return null;
   }
   const campaigns = featureValues.campaigns as boolean;
   const aiAgent = featureValues.ai_agent as boolean;
   const voiceCalls = featureValues.voice_calls as boolean;
-  const commentToDm = featureValues.comment_to_dm as boolean;
 
   const catalogPlan: PlanLimits = {
     plan: slug,
@@ -254,7 +249,6 @@ export async function resolveTenantPlanLimitsFromCatalog(
       campaigns,
       ai_agent: aiAgent,
       voice_calls: voiceCalls,
-      comment_to_dm: commentToDm,
     },
   };
   return {

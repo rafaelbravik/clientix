@@ -11,7 +11,6 @@ const FEATURES = [
   ["campaigns", "Campanhas"],
   ["ai_agent", "Agente de IA"],
   ["voice_calls", "Chamadas de voz"],
-  ["comment_to_dm", "Comentário para mensagem"],
 ] as const;
 
 type FeatureKey = (typeof FEATURES)[number][0];
@@ -156,7 +155,7 @@ export function PlatformPlansClient({
                 <fieldset className="space-y-2">
                   <legend className="text-sm font-medium">{t("Recursos")}</legend>
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {FEATURES.map(([key]) => (
+                    {FEATURES.map(([key, label]) => (
                       <label key={key} className="flex items-center gap-2 text-sm">
                         <input
                           type="checkbox"
@@ -164,13 +163,7 @@ export function PlatformPlansClient({
                           onChange={(event) => updatePlan(plan.slug, { features: { ...plan.features, [key]: event.target.checked } })}
                           disabled={!canEdit || saving !== null}
                         />
-                        {key === "campaigns"
-                          ? t("Campanhas")
-                          : key === "ai_agent"
-                            ? t("Agente de IA")
-                            : key === "voice_calls"
-                              ? t("Chamadas de voz")
-                              : t("Comentário para mensagem")}
+                        {t(label)}
                       </label>
                     ))}
                   </div>
