@@ -957,7 +957,7 @@ function CapturaDoSistema({
           className="pointer-events-none absolute z-20 rounded-md border-2 border-[#f18a42] shadow-[0_0_0_9999px_rgba(14,13,10,0.18)]"
           style={area}
         >
-          <span className="absolute -top-3 -left-3 grid size-6 place-items-center rounded-full border-2 border-[#1b1914] bg-[#f18a42] text-[11px] font-bold text-[#1d1711] shadow">
+          <span className="absolute -top-3 -left-3 grid size-6 place-items-center rounded-full border-2 border-[#1b1914] bg-[#f18a42] text-[11px] font-bold text-[#1d1711] shadow-sm">
             1
           </span>
         </div>
@@ -1320,7 +1320,7 @@ export function CursoClient() {
                                   key={itemAula.id}
                                   onClick={() => abrirAula(itemAula.id)}
                                   className={[
-                                    "my-0.5 block w-full rounded px-2 py-1.5 text-left text-[10px] leading-[1.4] transition-colors",
+                                    "my-0.5 block w-full rounded-md px-2 py-1.5 text-left text-[10px] leading-[1.4] transition-colors",
                                     aulaId === itemAula.id
                                       ? "font-semibold text-[#f0eee7]"
                                       : "text-[#aaa698] hover:bg-[#292821] hover:text-[#f0eee7]",
@@ -1394,9 +1394,9 @@ export function CursoClient() {
               onChange={(event) => setBusca(event.target.value)}
               placeholder={t("Buscar no curso (ex.: transferir conversa)")}
               aria-label={t("Buscar no curso")}
-              className="h-9 w-full rounded-md border border-[#38362e] bg-[#1d1c17] pr-10 pl-9 text-xs text-[#eeece4] outline-none placeholder:text-[#777469] focus:border-[#829c77]"
+              className="h-9 w-full rounded-md border border-[#38362e] bg-[#1d1c17] pr-10 pl-9 text-xs text-[#eeece4] outline-hidden placeholder:text-[#777469] focus:border-[#829c77]"
             />
-            <kbd className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded border border-[#38362e] px-1.5 py-0.5 font-mono text-[9px] text-[#777469]">
+            <kbd className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md border border-[#38362e] px-1.5 py-0.5 font-mono text-[9px] text-[#777469]">
               /
             </kbd>
           </div>
@@ -1408,7 +1408,7 @@ export function CursoClient() {
                 aria-pressed={idioma === codigo}
                 onClick={() => aplicarIdioma(codigo)}
                 className={[
-                  "rounded px-2 py-1.5 text-[10px]",
+                  "rounded-md px-2 py-1.5 text-[10px]",
                   idioma === codigo
                     ? "bg-[#292821] font-semibold text-[#e8e5dc]"
                     : "text-[#888579] hover:text-[#e8e5dc]",
