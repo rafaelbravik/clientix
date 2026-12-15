@@ -45,9 +45,11 @@ export function ConexoesShell({
   wahaConfigured,
   wacallsConfigured,
   graphParceiro = null,
+  partnerLabel,
 }: {
   wahaConfigured: boolean;
   wacallsConfigured: boolean;
+  partnerLabel: string;
   /**
    * O canal parceiro que espelha a Cloud API (recorte do #1130) é OPCIONAL DA
    * INSTALAÇÃO e nasce desligado (decisão do dono, doc 54). `null` = a
@@ -60,13 +62,15 @@ export function ConexoesShell({
   const router = useRouter();
   const params = useSearchParams();
   const abaParam = params.get("aba");
+  const secaoZernioParam = params.get("secao");
+  const secaoZernio =
+    abaParam === "sociais" || secaoZernioParam === "sociais" ? "sociais" : "whatsapp";
+  const usaSub = abaParam !== "sociais" && secaoZernio !== "sociais";
   const aba =
-    abaParam === "sociais"
-      ? "sociais"
+    abaParam === "sociais" || abaParam === "parceiro" || abaParam === "zernio"
+      ? "zernio"
       : abaParam === "oficial"
-      ? "oficial"
-      : abaParam === "parceiro"
-        ? "parceiro"
+        ? "oficial"
         : abaParam === "telefonia"
           ? "telefonia"
           : abaParam === "voz"
@@ -80,29 +84,47 @@ export function ConexoesShell({
                   : abaParam === "graph" && graphParceiro
                     ? "graph"
                     : "numeros";
-  const sub = params.get("sub") === "templates" ? "templates" : "conexao";
+  const sub = usaSub && params.get("sub") === "templates" ? "templates" : "conexao";
 
-  const irPara = (proximaAba: string, proximaSub?: string): void => {
+  const irPara = (
+    proximaAba: string,
+    proximaSub?: string,
+    proximaSecaoZernio?: "whatsapp" | "sociais",
+  ): void => {
     const q = new URLSearchParams();
-    if (proximaAba !== "numeros") q.set("aba", proximaAba);
-    if (proximaSub && proximaSub !== "conexao") q.set("sub", proximaSub);
+    const abaFinal =
+      proximaAba === "sociais" || proximaAba === "parceiro" ? "zernio" : proximaAba;
+    const secaoFinal =
+      proximaAba === "sociais"
+        ? "sociais"
+        : proximaAba === "parceiro"
+          ? "whatsapp"
+          : abaFinal === "zernio"
+            ? (proximaSecaoZernio ?? "whatsapp")
+            : null;
+    if (abaFinal !== "numeros") q.set("aba", abaFinal);
+    if (abaFinal === "zernio" && secaoFinal === "sociais") q.set("secao", "sociais");
+    if (
+      proximaSub === "templates" &&
+      !(abaFinal === "zernio" && secaoFinal === "sociais")
+    ) {
+      q.set("sub", "templates");
+    }
     const qs = q.toString();
-    // `scroll: false`: trocar de aba não é navegar para outra página; jogar o
-    // usuário para o topo a cada clique faz a tela parecer que recarregou.
-    router.replace(qs ? `/app/connections?${qs}` : "/app/connections", { scroll: false });
+    // Trocar de aba não é navegar para outra página; preserve a posição de rolagem.
+    router.replace(qs ? "/app/connections?" + qs : "/app/connections", { scroll: false });
   };
 
   return (
-    <Tabs value={aba} onValueChange={(v) => irPara(v, sub)} className="flex flex-col gap-4">
+    <Tabs value={aba} onValueChange={(v) => irPara(v)} className="flex flex-col gap-4">
       <TabsList className="h-auto max-w-full flex-wrap justify-start">
         <TabsTrigger value="numeros">{t("Números por QR")}</TabsTrigger>
         <TabsTrigger value="oficial">{t("API Oficial (Meta)")}</TabsTrigger>
         <TabsTrigger value="telegram">{t("Telegram")}</TabsTrigger>
         <TabsTrigger value="email">{t("E-mail")}</TabsTrigger>
         <TabsTrigger value="widget">{t("Chat do Site")}</TabsTrigger>
-        <TabsTrigger value="parceiro">{t("Provedor parceiro")}</TabsTrigger>
+        <TabsTrigger value="zernio">{partnerLabel}</TabsTrigger>
         <TabsTrigger value="telefonia">{t("Telefone")}</TabsTrigger>
-        <TabsTrigger value="sociais">{t("Redes sociais")}</TabsTrigger>
         <TabsTrigger value="voz">{t("Chamada de voz")}</TabsTrigger>
         {graphParceiro && <TabsTrigger value="graph">{graphParceiro.label}</TabsTrigger>}
       </TabsList>
@@ -126,7 +148,6 @@ export function ConexoesShell({
       <TabsContent value="telefonia" className="mt-0">
         <TelefoniaClient />
       </TabsContent>
-      <TabsContent value="sociais" className="mt-0"><RedesSociaisClient /></TabsContent>
 
       <TabsContent value="voz" className="mt-0">
         <CanalVozClient wacallsConfigured={wacallsConfigured} />
@@ -156,22 +177,38 @@ export function ConexoesShell({
         </TabsContent>
       )}
 
-      <TabsContent value="parceiro" className="mt-0">
-        {/* Sub-abas como no canal oficial, e pelo mesmo motivo: conectar e
-            gerenciar definições são tarefas diferentes, e empilhá-las numa tela
-            só faz a segunda sumir abaixo da dobra. O rótulo diz "do parceiro"
-            para não colidir com "Templates" da barra lateral, que significa
-            OUTRA coisa (respostas rápidas do atendente). */}
-        <Tabs value={sub} onValueChange={(v) => irPara("parceiro", v)} className="flex flex-col gap-4">
+      <TabsContent value="zernio" className="mt-0">
+        <Tabs
+          value={secaoZernio}
+          onValueChange={(v) =>
+            irPara("zernio", v === "whatsapp" ? sub : undefined, v as "whatsapp" | "sociais")
+          }
+          className="flex flex-col gap-4"
+        >
           <TabsList>
-            <TabsTrigger value="conexao">{t("Conexão")}</TabsTrigger>
-            <TabsTrigger value="templates">{t("Modelos do parceiro")}</TabsTrigger>
+            <TabsTrigger value="whatsapp">{t("WhatsApp")}</TabsTrigger>
+            <TabsTrigger value="sociais">{t("Redes sociais")}</TabsTrigger>
           </TabsList>
-          <TabsContent value="conexao" className="mt-0">
-            <CanalParceiroClient />
+          <TabsContent value="whatsapp" className="mt-0">
+            <Tabs
+              value={sub}
+              onValueChange={(v) => irPara("zernio", v, "whatsapp")}
+              className="flex flex-col gap-4"
+            >
+              <TabsList>
+                <TabsTrigger value="conexao">{t("Conexão")}</TabsTrigger>
+                <TabsTrigger value="templates">{t("Modelos do parceiro")}</TabsTrigger>
+              </TabsList>
+              <TabsContent value="conexao" className="mt-0">
+                <CanalParceiroClient />
+              </TabsContent>
+              <TabsContent value="templates" className="mt-0">
+                <TemplatesParceiroClient />
+              </TabsContent>
+            </Tabs>
           </TabsContent>
-          <TabsContent value="templates" className="mt-0">
-            <TemplatesParceiroClient />
+          <TabsContent value="sociais" className="mt-0">
+            <RedesSociaisClient />
           </TabsContent>
         </Tabs>
       </TabsContent>
