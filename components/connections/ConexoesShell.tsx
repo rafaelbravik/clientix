@@ -18,6 +18,7 @@ import { TemplatesParceiroClient } from "./TemplatesParceiroClient";
 import { TelefoniaClient } from "./TelefoniaClient";
 import { useT } from "@/hooks/i18n/useT";
 import { rotaDeTemplates } from "@/lib/channels/templates-fonte";
+import { ABA_DO_PARCEIRO } from "@/lib/channels/navegacao-parceiro";
 
 /**
  * Conexões — TODOS os canais em um lugar só.
@@ -63,13 +64,13 @@ export function ConexoesShell({
   const router = useRouter();
   const params = useSearchParams();
   const abaParam = params.get("aba");
-  const secaoZernioParam = params.get("secao");
-  const secaoZernio =
-    abaParam === "sociais" || secaoZernioParam === "sociais" ? "sociais" : "whatsapp";
-  const usaSub = abaParam !== "sociais" && secaoZernio !== "sociais";
+  const secaoParceiroParam = params.get("secao");
+  const secaoParceiro =
+    abaParam === "sociais" || secaoParceiroParam === "sociais" ? "sociais" : "whatsapp";
+  const usaSub = abaParam !== "sociais" && secaoParceiro !== "sociais";
   const aba =
-    abaParam === "sociais" || abaParam === "parceiro" || abaParam === "zernio"
-      ? "zernio"
+    abaParam === "sociais" || abaParam === "parceiro" || abaParam === ABA_DO_PARCEIRO
+      ? ABA_DO_PARCEIRO
       : abaParam === "oficial"
         ? "oficial"
         : abaParam === "telefonia"
@@ -90,24 +91,24 @@ export function ConexoesShell({
   const irPara = (
     proximaAba: string,
     proximaSub?: string,
-    proximaSecaoZernio?: "whatsapp" | "sociais",
+    proximaSecaoParceiro?: "whatsapp" | "sociais",
   ): void => {
     const q = new URLSearchParams();
     const abaFinal =
-      proximaAba === "sociais" || proximaAba === "parceiro" ? "zernio" : proximaAba;
+      proximaAba === "sociais" || proximaAba === "parceiro" ? ABA_DO_PARCEIRO : proximaAba;
     const secaoFinal =
       proximaAba === "sociais"
         ? "sociais"
         : proximaAba === "parceiro"
           ? "whatsapp"
-          : abaFinal === "zernio"
-            ? (proximaSecaoZernio ?? "whatsapp")
+          : abaFinal === ABA_DO_PARCEIRO
+            ? (proximaSecaoParceiro ?? "whatsapp")
             : null;
     if (abaFinal !== "numeros") q.set("aba", abaFinal);
-    if (abaFinal === "zernio" && secaoFinal === "sociais") q.set("secao", "sociais");
+    if (abaFinal === ABA_DO_PARCEIRO && secaoFinal === "sociais") q.set("secao", "sociais");
     if (
       proximaSub === "templates" &&
-      !(abaFinal === "zernio" && secaoFinal === "sociais")
+      !(abaFinal === ABA_DO_PARCEIRO && secaoFinal === "sociais")
     ) {
       q.set("sub", "templates");
     }
@@ -124,7 +125,7 @@ export function ConexoesShell({
         <TabsTrigger value="telegram">{t("Telegram")}</TabsTrigger>
         <TabsTrigger value="email">{t("E-mail")}</TabsTrigger>
         <TabsTrigger value="widget">{t("Chat do Site")}</TabsTrigger>
-        <TabsTrigger value="zernio">{partnerLabel}</TabsTrigger>
+        <TabsTrigger value={ABA_DO_PARCEIRO}>{partnerLabel}</TabsTrigger>
         <TabsTrigger value="telefonia">{t("Telefone")}</TabsTrigger>
         <TabsTrigger value="voz">{t("Chamada de voz")}</TabsTrigger>
         {graphParceiro && <TabsTrigger value="graph">{graphParceiro.label}</TabsTrigger>}
@@ -178,11 +179,11 @@ export function ConexoesShell({
         </TabsContent>
       )}
 
-      <TabsContent value="zernio" className="mt-0">
+      <TabsContent value={ABA_DO_PARCEIRO} className="mt-0">
         <Tabs
-          value={secaoZernio}
+          value={secaoParceiro}
           onValueChange={(v) =>
-            irPara("zernio", v === "whatsapp" ? sub : undefined, v as "whatsapp" | "sociais")
+            irPara(ABA_DO_PARCEIRO, v === "whatsapp" ? sub : undefined, v as "whatsapp" | "sociais")
           }
           className="flex flex-col gap-4"
         >
@@ -196,7 +197,7 @@ export function ConexoesShell({
           <TabsContent value="whatsapp" className="mt-0">
             <Tabs
               value={sub}
-              onValueChange={(v) => irPara("zernio", v, "whatsapp")}
+              onValueChange={(v) => irPara(ABA_DO_PARCEIRO, v, "whatsapp")}
               className="flex flex-col gap-4"
             >
               <TabsList>
