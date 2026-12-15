@@ -232,6 +232,8 @@ type Alvo =
   | "pessoas-02-02"
   | "pessoas-02-03"
   | "captura-inteira";
+const NOME_DA_MARCA_DO_CURSO = "ClientiX Agência";
+
 type Captura = keyof typeof catalogoCurso.captures;
 type RegiaoDeClique = { x: number; y: number; w: number; h: number };
 type Passo = {
@@ -815,14 +817,14 @@ function NomeSistemaNaCaptura({
           className="pointer-events-none absolute z-[2] flex items-center justify-center overflow-hidden whitespace-nowrap bg-white font-sans font-bold text-black"
           style={{ ...estiloDaPrevia, left: posicaoLogoClaro }}
         >
-          ClientiX Agência
+          {NOME_DA_MARCA_DO_CURSO}
         </div>
         <div
           aria-hidden="true"
           className="pointer-events-none absolute z-[2] flex items-center justify-center overflow-hidden whitespace-nowrap bg-[#1c1a16] font-sans font-bold text-white"
           style={{ ...estiloDaPrevia, left: posicaoLogoEscuro }}
         >
-          ClientiX Agência
+          {NOME_DA_MARCA_DO_CURSO}
         </div>
       </>
     );
@@ -841,7 +843,7 @@ function NomeSistemaNaCaptura({
         lineHeight: 1.43,
       }}
     >
-      ClientiX Agência
+      {NOME_DA_MARCA_DO_CURSO}
     </div>
   );
 }
@@ -929,7 +931,7 @@ function CapturaDoSistema({
             ? t("Captura do sistema para praticar esta etapa.")
             : capturaAnotada
               ? t("Captura do sistema com marcações da demonstração.")
-              : t("Captura do sistema com a área de ") + t(alvo) + t(" em destaque.")
+              : t("Captura do sistema com a área em destaque.")
         }
         width={imagem.largura}
         height={imagem.altura}
@@ -988,12 +990,12 @@ function CapturaDoSistema({
 function ListaDeLegendas({ itens, t }: { itens: string[]; t: (texto: string) => string }) {
   return (
     <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
-      {itens.map((item, indice) => (
+      {itens.map(t).map((item, indice) => (
         <li key={item} className="inline-flex items-center gap-2 text-xs text-[#b9b5a8]">
           <span className="grid size-5 shrink-0 place-items-center rounded-full bg-[#f18a42] text-[10px] font-bold text-[#23180f]">
             {indice + 1}
           </span>
-          {t(item)}
+          {item}
         </li>
       ))}
     </ul>
@@ -1886,24 +1888,24 @@ export function CursoClient() {
               <section className="mt-6 grid gap-4 md:grid-cols-3">
                 {[
                   {
-                    titulo: "O menu é o sistema",
+                    titulo: t("O menu é o sistema"),
                     texto:
-                      "À esquerda estão os mesmos grupos e nomes que você vê no Clientix. Clique numa tela para aprender sobre ela.",
+                      t("À esquerda estão os mesmos grupos e nomes que você vê no Clientix. Clique numa tela para aprender sobre ela."),
                   },
                   {
-                    titulo: "Ler ou simular",
+                    titulo: t("Ler ou simular"),
                     texto:
-                      "No modo Ler, cada passo explica o que observar. No Simulador, siga o ponto piscando ou use Continuar e Pular para avançar pelas etapas.",
+                      t("No modo Ler, cada passo explica o que observar. No Simulador, siga o ponto piscando ou use Continuar e Pular para avançar pelas etapas."),
                   },
                   {
-                    titulo: "Busque qualquer dúvida",
+                    titulo: t("Busque qualquer dúvida"),
                     texto:
-                      "Digite na busca o que você quer fazer, como “transferir conversa” ou “nota interna”.",
+                      t("Digite na busca o que você quer fazer, como “transferir conversa” ou “nota interna”."),
                   },
                 ].map((item) => (
                   <div key={item.titulo} className="border-t-2 border-[#8fa985] pt-3">
-                    <h3 className="text-sm font-semibold text-[#e8e5dc]">{t(item.titulo)}</h3>
-                    <p className="mt-1.5 text-xs leading-5 text-[#aaa698]">{t(item.texto)}</p>
+                    <h3 className="text-sm font-semibold text-[#e8e5dc]">{item.titulo}</h3>
+                    <p className="mt-1.5 text-xs leading-5 text-[#aaa698]">{item.texto}</p>
                   </div>
                 ))}
               </section>
