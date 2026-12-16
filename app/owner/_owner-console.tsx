@@ -5,6 +5,12 @@ import Link from "next/link";
 import { useT } from "@/hooks/i18n/useT";
 import { copyToClipboard } from "@/lib/clipboard";
 import { randomId } from "@/lib/random-id";
+import {
+  DURACAO_TESTE_CLOUD_PADRAO_DIAS,
+  DURACOES_TESTE_CLOUD_DIAS,
+  fimDoTesteCloud,
+  type DuracaoTesteCloudDias,
+} from "@/lib/tenant/trial-period";
 import { OwnerSubscriptionManager } from "./_subscription-manager";
 
 type Tenant = { id: string; slug: string; display_name: string };
@@ -47,6 +53,9 @@ export function OwnerConsole({ ownerEmail }: { ownerEmail: string }) {
   );
   const [subscriptionAmount, setSubscriptionAmount] = useState("");
   const [periodEndsAt, setPeriodEndsAt] = useState(defaultPeriodEnd("monthly"));
+  const [trialDays, setTrialDays] = useState<DuracaoTesteCloudDias | "none">(
+    DURACAO_TESTE_CLOUD_PADRAO_DIAS,
+  );
   const [tenantOwnerEmail, setTenantOwnerEmail] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"viewer" | "agent" | "manager" | "admin">("agent");
@@ -103,8 +112,10 @@ export function OwnerConsole({ ownerEmail }: { ownerEmail: string }) {
       setFeedback({ kind: "error", message: "Informe um preço válido." });
       return;
     }
-    const periodEnd = new Date(periodEndsAt);
-    if (!Number.isFinite(periodEnd.getTime()) || periodEnd <= new Date()) {
+    const periodStart = new Date();
+    const testEnd = trialDays === "none" ? null : fimDoTesteCloud(periodStart, trialDays);
+    const periodEnd = testEnd ?? new Date(periodEndsAt);
+    if (!Number.isFinite(periodEnd.getTime()) || periodEnd <= periodStart) {
       setFeedback({
         kind: "error",
         message: "O período da assinatura precisa terminar no futuro.",
@@ -127,13 +138,13 @@ export function OwnerConsole({ ownerEmail }: { ownerEmail: string }) {
           plan,
           owner_email: tenantOwnerEmail,
           subscription: {
-            status: "active",
+            status: testEnd ? "trialing" : "active",
             billing_interval: billingInterval,
             price_cents: parsedAmount === null ? null : Math.round(parsedAmount * 100),
             currency: "BRL",
-            current_period_starts_at: new Date().toISOString(),
+            current_period_starts_at: periodStart.toISOString(),
             current_period_ends_at: periodEnd.toISOString(),
-            trial_ends_at: null,
+            trial_ends_at: testEnd?.toISOString() ?? null,
             cancel_at_period_end: false,
           },
         }),
@@ -342,19 +353,48 @@ export function OwnerConsole({ ownerEmail }: { ownerEmail: string }) {
             />
           </label>
           <label className="grid gap-1 text-sm">
-            {t("Período válido até")}
-            <input
-              type="datetime-local"
-              value={periodEndsAt}
-              onChange={(event) => setPeriodEndsAt(event.target.value)}
-              required
+            {t("Período de teste")}
+            <select
+              value={trialDays}
+              onChange={(event) => {
+                const value = event.target.value;
+                setTrialDays(value === "none" ? "none" : (Number(value) as DuracaoTesteCloudDias));
+              }}
               className="rounded-md border bg-background px-3 py-2"
-            />
+            >
+              {DURACOES_TESTE_CLOUD_DIAS.map((days) => (
+                <option key={days} value={days}>
+                  {days} {t("dias")}
+                  {days === DURACAO_TESTE_CLOUD_PADRAO_DIAS ? ` · ${t("Padrão")}` : ""}
+                </option>
+              ))}
+              <option value="none">{t("Sem teste — assinatura ativa")}</option>
+            </select>
           </label>
+          {trialDays === "none" ? (
+            <label className="grid gap-1 text-sm">
+              {t("Período válido até")}
+              <input
+                type="datetime-local"
+                value={periodEndsAt}
+                onChange={(event) => setPeriodEndsAt(event.target.value)}
+                required
+                className="rounded-md border bg-background px-3 py-2"
+              />
+            </label>
+          ) : (
+            <p className="self-end text-xs text-muted-foreground">
+              {t(
+                "O teste começa quando a empresa é criada e o convite do administrador é emitido.",
+              )}
+            </p>
+          )}
           <p className="text-xs text-muted-foreground sm:col-span-2">
-            {t(
-              "A nova empresa recebe uma assinatura ativa com este plano e período. O pagamento continua manual.",
-            )}
+            {trialDays === "none"
+              ? t("A empresa começa com assinatura ativa. O pagamento continua manual.")
+              : t(
+                  "Ao fim do teste, o proprietário atualiza o status e o período conforme o acordo. Não há cobrança automática.",
+                )}
           </p>
           <label className="grid gap-1 text-sm">
             E-mail do administrador inicial

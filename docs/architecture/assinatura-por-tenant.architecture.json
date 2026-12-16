@@ -15,7 +15,7 @@
   ],
   "mainPath": ["ownerui", "ownerapi", "subscription", "resolver", "guards", "tenantapi"],
   "nodes": [
-    { "id": "ownerui", "lane": "owner", "col": 0, "type": "frontend", "label": "/owner", "sublabel": "Cria empresas e administra plano, preço manual e período" },
+    { "id": "ownerui", "lane": "owner", "col": 0, "type": "frontend", "label": "/owner", "sublabel": "Cria empresas com teste de 7, 15 ou 30 dias e administra a assinatura manual" },
     { "id": "ownerapi", "lane": "customer", "col": 1, "type": "api", "label": "Rotas protegidas do Platform Owner", "sublabel": "Zod · owner · MFA/scope para escrita · audit" },
     { "id": "org", "lane": "db", "col": 0, "type": "table", "label": "organizations", "sublabel": "Tenant, estado operacional e plano espelhado" },
     { "id": "subscription", "lane": "db", "col": 1, "type": "table", "label": "tenant_plan_subscriptions", "sublabel": "Um registro comercial corrente por organização" },
@@ -52,7 +52,8 @@
         "Assinatura no Customer controla uma organização.",
         "ACT_... no Vendor controla a instalação self-hosted inteira.",
         "Vencimento bloqueia apenas operações protegidas por quotas; os dados existentes permanecem acessíveis.",
-        "Esta fase não processa pagamentos automaticamente."
+        "O teste padrão é de 7 dias; o Owner pode selecionar 15 ou 30 dias conforme o acordo.",
+        "Esta fase não processa pagamentos automaticamente nem converte o teste em assinatura ativa."
       ]
     }
   ]
