@@ -58,9 +58,13 @@ Os preços mensais oficiais, a condição anual e qualquer taxa de implantação
 
 ### Teste, atraso e cancelamento
 
-Não iniciar teste grátis automático sem uma duração escolhida. Até essa decisão, o Platform Owner pode registrar um teste individual com datas explícitas. Preservar a regra atual de atraso sem carência além do período pago. Se o produto quiser uma tolerância adicional no futuro, definir sua duração e os avisos antes de habilitá-la.
+Oferecer três durações de teste, 7, 15 ou 30 dias. Para contratação direta no Cloud, usar 7 dias como padrão. Em uma negociação acompanhada, o Platform Owner escolhe 7, 15 ou 30 dias conforme o combinado com a empresa.
 
-Manter cancelamento ao fim do período. Evitar pró-rata ou reembolso automático até que essas regras sejam aprovadas e implementadas. Ao vencer ou cancelar, preservar o login de consulta e os dados, conforme a regra atual.
+O teste começa quando a empresa recebe acesso ao ambiente, para que os dias concedidos possam ser usados. A extensão do teste exige uma escolha explícita do Platform Owner. Durante a fase manual, o proprietário registra as datas em `/owner`. A tela atual aceita datas, mas ainda não apresenta as opções de duração. A contratação direta com provisionamento automático também ainda não está disponível, então o padrão de 7 dias será aplicado quando esse fluxo for construído.
+
+O fim do teste não deve iniciar uma cobrança automática enquanto a operação continuar manual. No futuro, qualquer conversão automática para plano pago dependerá de um fluxo de contratação com preço e forma de pagamento informados pela empresa.
+
+Preservar a regra atual de atraso sem carência além do período pago. Se o produto quiser uma tolerância adicional no futuro, definir sua duração e os avisos antes de habilitá-la. Manter cancelamento ao fim do período. Evitar pró-rata ou reembolso automático até que essas regras sejam aprovadas e implementadas. Ao vencer ou cancelar, preservar o login de consulta e os dados, conforme a regra atual.
 
 ### Escala e uso de recursos
 
@@ -72,7 +76,7 @@ O plano Escala está sem teto de pessoas e de canais no catálogo atual. Isso n�
 | --- | --- | --- |
 | Preço mensal de Essencial, Profissional e Escala | Definir pelo proprietário após estimar custo por empresa e margem | Em aberto |
 | Preço e desconto anual | Adiar até definir preços mensais e validar operação | Em aberto |
-| Duração padrão de teste grátis | Sem teste automático até escolher a duração | Em aberto |
+| Duração do teste | 7 dias no fluxo direto; o Platform Owner pode escolher 7, 15 ou 30 dias em negociação acompanhada | Proposta definida |
 | Carência após fim do período pago | Manter zero dias adicionais, como na ADR atual | Recomendado |
 | Limites de uso no plano Escala | Definir antes de usar a palavra “ilimitado” | Em aberto |
 | Efeito de mudança de plano para quem já assina | Aplicar na renovação, com migração explícita disponível | Recomendado |
