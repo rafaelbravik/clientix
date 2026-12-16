@@ -18,13 +18,13 @@ RLS fica habilitada sem leitura ou escrita direta por `anon` e `authenticated`; 
 
 ## Criação e administração
 
-1. O formulário do Platform Owner em `/owner` recebe nome, identificador, administrador inicial, plano e período da primeira assinatura.
+1. O formulário do Platform Owner em `/owner` recebe nome, identificador, administrador inicial e plano. Por padrão, inicia um teste de 7 dias; o Owner pode escolher 15 ou 30 dias conforme o acordo, ou começar com assinatura ativa sem teste. O teste começa quando a empresa é criada e o convite do administrador é emitido.
 2. `POST /api/v1/admin/tenants` valida o corpo com Zod, exige papel global `owner` para criar assinatura e chama a RPC que cria organização e assinatura na mesma transação.
 3. `/owner` permite selecionar uma empresa e administrar o estado e os termos em `PUT /api/v1/owner/tenants/{id}/subscription`. A rota exige Platform Owner e MFA/scope de escrita quando configurados.
 4. GET/PUT são auditados. Nenhuma credencial de pagamento é recebida ou enviada.
 5. Alterar o plano no painel antigo de limites é recusado para uma empresa com assinatura corrente; o proprietário deve usar o painel de assinatura para manter plano, limites e preço coerentes.
 
-Para operar o Cloud direto com venda manual, configure a política da instalação em `so_convite`. O projeto cria o tenant e sua assinatura pelo painel do Owner e depois envia o convite ao administrador da empresa. O modo de cadastro aberto existente pode provisionar tenant sem assinatura e deve permanecer apenas onde a instalação decidiu aceitar organizações sem cobrança.
+Para operar o Cloud direto com venda manual, configure a política da instalação em `so_convite`. O projeto cria o tenant e sua assinatura pelo painel do Owner e envia o convite ao administrador da empresa. Quando o teste termina, o Owner atualiza manualmente o status e o período conforme o acordo; não há conversão nem cobrança automática. Um eventual fluxo de contratação direta deverá adotar 7 dias como padrão, mas ainda não existe cadastro público de assinatura Cloud. O modo de cadastro aberto existente pode provisionar tenant sem assinatura e deve permanecer apenas onde a instalação decidiu aceitar organizações sem cobrança.
 
 ## Aplicação das regras
 

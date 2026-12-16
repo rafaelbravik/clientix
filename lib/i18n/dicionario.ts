@@ -226,6 +226,18 @@ export const DICIONARIO: Traducoes = {
   "Preço acordado": { es: "Precio acordado" },
   "Não informado": { es: "Sin informar" },
   "Período válido até": { es: "Periodo válido hasta" },
+  "Período de teste": { es: "Periodo de prueba" },
+  "Duração do teste": { es: "Duración de la prueba" },
+  "Sem teste — assinatura ativa": { es: "Sin prueba — suscripción activa" },
+  "O teste começa quando a empresa é criada e o convite do administrador é emitido.": {
+    es: "La prueba comienza cuando se crea la empresa y se envía la invitación al administrador.",
+  },
+  "A empresa começa com assinatura ativa. O pagamento continua manual.": {
+    es: "La empresa empieza con una suscripción activa. El pago sigue siendo manual.",
+  },
+  "Ao fim do teste, o proprietário atualiza o status e o período conforme o acordo. Não há cobrança automática.": {
+    es: "Al terminar la prueba, el propietario actualiza el estado y el periodo según lo acordado. No se cobra automáticamente.",
+  },
   "A nova empresa recebe uma assinatura ativa com este plano e período. O pagamento continua manual.": {
     es: "La nueva empresa recibe una suscripción activa con este plan y periodo. El pago sigue siendo manual.",
   },

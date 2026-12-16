@@ -21,6 +21,8 @@ A licença de instalação `ACT_...` limita a instalação self-hosted inteira. 
 6. A licença `ACT_...` continua separada e não é removida do fluxo de instalação de parceiros e clientes self-hosted. O proprietário de uma dessas instalações pode cobrar seus próprios tenants conforme a ADR-0004.
 7. Tenant legado sem assinatura registrada mantém o comportamento atual até que o proprietário escolha vinculá-lo a um plano comercial.
 
+Para a assinatura Cloud, o teste padrão é de 7 dias. O Platform Owner pode escolher 15 ou 30 dias quando isso fizer parte do acordo, ou iniciar uma assinatura ativa sem teste. O prazo começa quando o tenant é criado e o convite inicial é emitido. Uma contratação direta futura deverá usar 7 dias por padrão. O fim do teste não converte a assinatura nem cobra automaticamente: o Owner atualiza manualmente o estado e o período.
+
 No Cloud direto, a aquisição e o provisionamento iniciais são operados pelo projeto: o cadastro público fica em `so_convite`; o Platform Owner cria o tenant com plano e período e então convida o administrador da empresa. Assim, o signup aberto herdado não cria empresas comerciais sem assinatura. O modo self-host conserva a política de cadastro que o proprietário escolher.
 
 ## Regras de acesso e vencimento
@@ -34,11 +36,11 @@ No Cloud direto, a aquisição e o provisionamento iniciais são operados pelo p
 
 ## Fronteira dos sistemas
 
-| Objeto | Armazenamento | Unidade controlada |
-|---|---|---|
-| Licença `ACT_...` | Control Plane Vendor e artefato local assinado | Instalação inteira self-hosted |
-| Assinatura do tenant | `tenant_plan_subscriptions` no Customer | Uma organização dentro de uma instalação |
-| Plano e limites | `platform_plan_catalog` no Customer | Cotas e módulos disponíveis para o tenant |
+| Objeto               | Armazenamento                                  | Unidade controlada                        |
+| -------------------- | ---------------------------------------------- | ----------------------------------------- |
+| Licença `ACT_...`    | Control Plane Vendor e artefato local assinado | Instalação inteira self-hosted            |
+| Assinatura do tenant | `tenant_plan_subscriptions` no Customer        | Uma organização dentro de uma instalação  |
+| Plano e limites      | `platform_plan_catalog` no Customer            | Cotas e módulos disponíveis para o tenant |
 
 Cloud direto usa a assinatura por tenant e não precisa emitir uma licença `ACT_...` para cada empresa. Parceiros recebem instalador e licença de instalação conforme o fluxo Vendor; a cobrança dos tenants que criarem é opcional e local à instalação deles.
 
