@@ -10,9 +10,9 @@
 
 ## Dados
 
-`public.tenant_plan_subscriptions` armazena `organization_id`, `plan_slug`, estado, ciclo, preço opcional em centavos, moeda ISO, início/fim do período, fim de teste, cancelamento ao fim do período e ator/timestamps. Há no máximo uma assinatura corrente por organização (`trialing`, `active`, `past_due` ou `suspended`). Os estados terminais podem permanecer como registros anteriores quando uma assinatura nova começar.
+`public.tenant_plan_subscriptions` armazena `organization_id`, `plan_slug`, `plan_version`, estado, ciclo, preço negociado opcional em centavos, moeda ISO, início/fim do período, fim de teste, cancelamento ao fim do período e ator/timestamps. Há no máximo uma assinatura corrente por organização (`trialing`, `active`, `past_due` ou `suspended`). Os estados terminais podem permanecer como registros anteriores quando uma assinatura nova começar.
 
-`plan_slug` referencia `platform_plan_catalog`. `organizations.settings.plan` é mantido como espelho para compatibilidade com leitores existentes. Os overrides de limites da organização continuam válidos conforme a implementação atual do catálogo.
+`plan_slug` referencia `platform_plan_catalog`; `plan_version` referencia `platform_plan_catalog_versions`, histórico imutável do nome, preço de referência, limites e recursos. `organizations.settings.plan` é mantido como espelho para compatibilidade com leitores existentes. Os overrides de limites da organização continuam válidos conforme a implementação atual do catálogo. A revisão vigente é adotada ao criar assinatura, trocar de plano ou iniciar um novo período; salvar outros campos no período corrente conserva a revisão aceita.
 
 RLS fica habilitada sem leitura ou escrita direta por `anon` e `authenticated`; a tabela só recebe SELECT/INSERT/UPDATE pelo `service_role`. As funções SECURITY DEFINER verificam a existência de um Platform Owner ativo e têm `EXECUTE` somente para `service_role`.
 
@@ -20,7 +20,7 @@ RLS fica habilitada sem leitura ou escrita direta por `anon` e `authenticated`; 
 
 1. O formulário do Platform Owner em `/owner` recebe nome, identificador, administrador inicial e plano. Por padrão, inicia um teste de 7 dias; o Owner pode escolher 15 ou 30 dias conforme o acordo, ou começar com assinatura ativa sem teste. O teste começa quando a empresa é criada e o convite do administrador é emitido.
 2. `POST /api/v1/admin/tenants` valida o corpo com Zod, exige papel global `owner` para criar assinatura e chama a RPC que cria organização e assinatura na mesma transação.
-3. `/owner` permite selecionar uma empresa e administrar o estado e os termos em `PUT /api/v1/owner/tenants/{id}/subscription`. A rota exige Platform Owner e MFA/scope de escrita quando configurados.
+3. `/admin/plans` permite ao Platform Owner editar preço mensal/anual sugerido, limites e recursos. Cada instalação mantém seu próprio catálogo. `/owner` carrega esses preços como sugestões editáveis; o Owner continua registrando o preço negociado em cada empresa e administra estado e termos em `PUT /api/v1/owner/tenants/{id}/subscription`. A rota exige Platform Owner e MFA/scope de escrita quando configurados.
 4. GET/PUT são auditados. Nenhuma credencial de pagamento é recebida ou enviada.
 5. Alterar o plano no painel antigo de limites é recusado para uma empresa com assinatura corrente; o proprietário deve usar o painel de assinatura para manter plano, limites e preço coerentes.
 
@@ -40,6 +40,6 @@ A política não bloqueia login, leitura do CRM nem acesso aos dados existentes.
 
 ## Limites da primeira versão
 
-Preço e status são registrados manualmente pelo Platform Owner. Não há gateway, cobrança automática, checkout, fatura ou carência adicional. O fim do período é a fonte temporal de validade; nenhum cron é necessário para bloquear as quotas após o vencimento.
+Preço sugerido vem do catálogo da instalação; preço acordado por empresa e status são registrados manualmente pelo Platform Owner. Alterações no catálogo não mudam os limites da revisão contratada nem o preço salvo na assinatura vigente. Na renovação, o Owner atualiza o início do novo período e a assinatura passa para a revisão atual. Não há gateway, cobrança automática, checkout, fatura ou carência adicional. O fim do período é a fonte temporal de validade; nenhum cron é necessário para bloquear as quotas após o vencimento.
 
 Os entitlements se limitam às features já presentes no catálogo. Uma política comercial para módulos que ainda não possuem quota central precisa de uma implementação e teste próprios antes de ser vendida como limite do plano.

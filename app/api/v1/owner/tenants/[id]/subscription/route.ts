@@ -35,26 +35,50 @@ const updateSchema = z
   .strict()
   .superRefine((value, context) => {
     if (Date.parse(value.current_period_ends_at) <= Date.parse(value.current_period_starts_at)) {
-      context.addIssue({ code: "custom", message: "O fim do período deve ser posterior ao início.", path: ["current_period_ends_at"] });
+      context.addIssue({
+        code: "custom",
+        message: "O fim do período deve ser posterior ao início.",
+        path: ["current_period_ends_at"],
+      });
     }
-    if (["active", "trialing", "past_due"].includes(value.status) && Date.parse(value.current_period_ends_at) <= Date.now()) {
-      context.addIssue({ code: "custom", message: "A assinatura válida precisa terminar no futuro.", path: ["current_period_ends_at"] });
+    if (
+      ["active", "trialing", "past_due"].includes(value.status) &&
+      Date.parse(value.current_period_ends_at) <= Date.now()
+    ) {
+      context.addIssue({
+        code: "custom",
+        message: "A assinatura válida precisa terminar no futuro.",
+        path: ["current_period_ends_at"],
+      });
     }
     if (value.status === "trialing" && !value.trial_ends_at) {
-      context.addIssue({ code: "custom", message: "Informe o fim do período de teste.", path: ["trial_ends_at"] });
+      context.addIssue({
+        code: "custom",
+        message: "Informe o fim do período de teste.",
+        path: ["trial_ends_at"],
+      });
     }
-    if (value.status === "trialing" && value.trial_ends_at && Date.parse(value.trial_ends_at) <= Date.now()) {
-      context.addIssue({ code: "custom", message: "O período de teste precisa terminar no futuro.", path: ["trial_ends_at"] });
+    if (
+      value.status === "trialing" &&
+      value.trial_ends_at &&
+      Date.parse(value.trial_ends_at) <= Date.now()
+    ) {
+      context.addIssue({
+        code: "custom",
+        message: "O período de teste precisa terminar no futuro.",
+        path: ["trial_ends_at"],
+      });
     }
     if (value.cancel_at_period_end && value.status !== "active" && value.status !== "past_due") {
-      context.addIssue({ code: "custom", message: "Cancelamento no fim do período requer assinatura ativa ou em atraso.", path: ["cancel_at_period_end"] });
+      context.addIssue({
+        code: "custom",
+        message: "Cancelamento no fim do período requer assinatura ativa ou em atraso.",
+        path: ["cancel_at_period_end"],
+      });
     }
   });
 
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const requestId = randomUUID();
   const { id: rawId } = await params;
   const parsedId = idSchema.safeParse(rawId);
@@ -80,7 +104,9 @@ export async function GET(
       .maybeSingle(),
     admin
       .from("tenant_plan_subscriptions" as never)
-      .select("id, organization_id, plan_slug, status, billing_interval, price_cents, currency, current_period_starts_at, current_period_ends_at, trial_ends_at, cancel_at_period_end, canceled_at, ended_at, created_at, updated_at")
+      .select(
+        "id, organization_id, plan_slug, plan_version, status, billing_interval, price_cents, currency, current_period_starts_at, current_period_ends_at, trial_ends_at, cancel_at_period_end, canceled_at, ended_at, created_at, updated_at",
+      )
       .eq("organization_id", organizationId)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
@@ -88,7 +114,9 @@ export async function GET(
       .maybeSingle(),
     admin
       .from("platform_plan_catalog" as never)
-      .select("slug, name, max_users, max_channels, allowed_channels, features")
+      .select(
+        "slug, name, version, monthly_price_cents, annual_price_cents, max_users, max_channels, allowed_channels, features",
+      )
       .eq("active", true)
       .order("slug", { ascending: true }),
   ]);
@@ -100,7 +128,9 @@ export async function GET(
     return fail("not_found", "Empresa não encontrada.", 404, { requestId });
   }
   if (subscriptionResult.error || plansResult.error || !plansResult.data) {
-    return fail("upstream_unavailable", "Não foi possível carregar o plano e a assinatura.", 503, { requestId });
+    return fail("upstream_unavailable", "Não foi possível carregar o plano e a assinatura.", 503, {
+      requestId,
+    });
   }
 
   const settings = (organizationResult.data.settings as Record<string, unknown> | null) ?? {};
@@ -136,10 +166,7 @@ export async function GET(
   );
 }
 
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
+export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const requestId = randomUUID();
   const { id: rawId } = await params;
   const parsedId = idSchema.safeParse(rawId);
@@ -168,31 +195,53 @@ export async function PUT(
 
   const input = parsed.data;
   const admin = createAdminClient();
-  const { data, error } = await admin.rpc("fn_platform_set_tenant_plan_subscription" as never, {
-    p_actor: owner.user.id,
-    p_organization_id: parsedId.data,
-    p_plan_slug: input.plan_slug,
-    p_status: input.status,
-    p_billing_interval: input.billing_interval,
-    p_price_cents: input.price_cents,
-    p_currency: input.currency,
-    p_current_period_starts_at: input.current_period_starts_at,
-    p_current_period_ends_at: input.current_period_ends_at,
-    p_trial_ends_at: input.trial_ends_at,
-    p_cancel_at_period_end: input.cancel_at_period_end,
-  } as never);
+  const { data, error } = await admin.rpc(
+    "fn_platform_set_tenant_plan_subscription" as never,
+    {
+      p_actor: owner.user.id,
+      p_organization_id: parsedId.data,
+      p_plan_slug: input.plan_slug,
+      p_status: input.status,
+      p_billing_interval: input.billing_interval,
+      p_price_cents: input.price_cents,
+      p_currency: input.currency,
+      p_current_period_starts_at: input.current_period_starts_at,
+      p_current_period_ends_at: input.current_period_ends_at,
+      p_trial_ends_at: input.trial_ends_at,
+      p_cancel_at_period_end: input.cancel_at_period_end,
+    } as never,
+  );
 
   if (error) {
     if (error.code === "22023" && error.message === "plan_unavailable") {
-      return fail("validation_error", "Este plano está desativado e não pode ser contratado.", 422, { requestId });
+      return fail(
+        "validation_error",
+        "Este plano está desativado e não pode ser contratado.",
+        422,
+        { requestId },
+      );
     }
-    if (error.code === "P0002") return fail("not_found", "Empresa não encontrada.", 404, { requestId });
-    if (error.code === "23505") return fail("conflict", "A empresa já tem uma alteração concorrente de assinatura. Atualize a tela.", 409, { requestId });
-    if (error.code === "42501") return fail("forbidden", "Somente o proprietário pode alterar a assinatura.", 403, { requestId });
+    if (error.code === "P0002")
+      return fail("not_found", "Empresa não encontrada.", 404, { requestId });
+    if (error.code === "23505")
+      return fail(
+        "conflict",
+        "A empresa já tem uma alteração concorrente de assinatura. Atualize a tela.",
+        409,
+        { requestId },
+      );
+    if (error.code === "42501")
+      return fail("forbidden", "Somente o proprietário pode alterar a assinatura.", 403, {
+        requestId,
+      });
     if (error.code === "22023" || error.code === "23514") {
-      return fail("validation_error", "Os dados da assinatura não são válidos.", 422, { requestId });
+      return fail("validation_error", "Os dados da assinatura não são válidos.", 422, {
+        requestId,
+      });
     }
-    return fail("internal_error", "Não foi possível salvar a assinatura da empresa.", 500, { requestId });
+    return fail("internal_error", "Não foi possível salvar a assinatura da empresa.", 500, {
+      requestId,
+    });
   }
 
   const subscription = data as unknown as Record<string, unknown>;

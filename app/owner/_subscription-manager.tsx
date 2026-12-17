@@ -8,12 +8,19 @@ import {
   type DuracaoTesteCloudDias,
 } from "@/lib/tenant/trial-period";
 
-type Plan = { slug: string; name: string };
+type Plan = {
+  slug: string;
+  name: string;
+  version: number;
+  monthly_price_cents: number | null;
+  annual_price_cents: number | null;
+};
 type SubscriptionStatus = "trialing" | "active" | "past_due" | "canceled" | "suspended" | "expired";
 type BillingInterval = "monthly" | "annual" | "custom";
 type TrialDuration = `${DuracaoTesteCloudDias}` | "custom";
 type Subscription = {
   plan_slug: string;
+  plan_version: number;
   status: SubscriptionStatus;
   billing_interval: BillingInterval;
   price_cents: number | null;
@@ -53,6 +60,17 @@ function fimDoPeriodo(interval: BillingInterval): string {
   else if (interval === "monthly") date.setMonth(date.getMonth() + 1);
   else date.setMonth(date.getMonth() + 1);
   return dataLocal(date.toISOString());
+}
+
+function precoSugerido(plans: Plan[], slug: string, interval: BillingInterval): string {
+  const plan = plans.find((item) => item.slug === slug);
+  const cents =
+    interval === "monthly"
+      ? plan?.monthly_price_cents
+      : interval === "annual"
+        ? plan?.annual_price_cents
+        : null;
+  return cents === null || cents === undefined ? "" : (cents / 100).toFixed(2);
 }
 
 function statusLabel(status: SubscriptionStatus): string {
@@ -107,15 +125,20 @@ export function OwnerSubscriptionManager({ organizationId }: { organizationId: s
           throw new Error(payload.error?.message ?? t("Não foi possível carregar a assinatura."));
         if (!active) return;
         const current = payload.data.subscription;
-        setPlans(payload.data.plans);
+        const loadedPlans = payload.data.plans;
+        const selectedPlan = current?.plan_slug ?? payload.data.plan;
+        const selectedInterval = current?.billing_interval ?? "monthly";
+        setPlans(loadedPlans);
         setSubscription(current);
-        setPlan(current?.plan_slug ?? payload.data.plan);
+        setPlan(selectedPlan);
         setStatus(current?.status ?? "active");
-        setBillingInterval(current?.billing_interval ?? "monthly");
+        setBillingInterval(selectedInterval);
         setAmount(
-          current?.price_cents === null || current?.price_cents === undefined
-            ? ""
-            : (current.price_cents / 100).toFixed(2),
+          current
+            ? current.price_cents === null
+              ? ""
+              : (current.price_cents / 100).toFixed(2)
+            : precoSugerido(loadedPlans, selectedPlan, selectedInterval),
         );
         setCurrency(current?.currency ?? "BRL");
         setPeriodStartsAt(current ? dataLocal(current.current_period_starts_at) : inicioAgora());
@@ -248,6 +271,16 @@ export function OwnerSubscriptionManager({ organizationId }: { organizationId: s
             ? `${t("Status atual")}: ${t(statusLabel(subscription.status))}`
             : t("Esta empresa ainda não tem uma assinatura registrada.")}
         </p>
+        {subscription && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            {(() => {
+              const currentPlan = plans.find((item) => item.slug === subscription.plan_slug);
+              return currentPlan && currentPlan.version !== subscription.plan_version
+                ? `${t("Revisão contratada")}: v${subscription.plan_version}. ${t("Nova revisão disponível")}: v${currentPlan.version}. ${t("Ela será aplicada ao mudar de plano ou iniciar um novo período.")}`
+                : `${t("Revisão contratada")}: v${subscription.plan_version}.`;
+            })()}
+          </p>
+        )}
         <p className="mt-2 text-sm text-muted-foreground">
           {t(
             "O plano controla cotas e módulos. A cobrança é manual nesta versão; nenhum pagamento é processado automaticamente.",
@@ -273,13 +306,17 @@ export function OwnerSubscriptionManager({ organizationId }: { organizationId: s
             {t("Plano")}
             <select
               value={plan}
-              onChange={(event) => setPlan(event.target.value)}
+              onChange={(event) => {
+                const nextPlan = event.target.value;
+                setPlan(nextPlan);
+                setAmount(precoSugerido(plans, nextPlan, billingInterval));
+              }}
               required
               className="rounded-md border bg-background px-3 py-2"
             >
               {plans.map((item) => (
                 <option key={item.slug} value={item.slug}>
-                  {item.name} · {item.slug}
+                  {item.name} · {item.slug} · v{item.version}
                 </option>
               ))}
             </select>
@@ -304,7 +341,11 @@ export function OwnerSubscriptionManager({ organizationId }: { organizationId: s
             {t("Ciclo de cobrança")}
             <select
               value={billingInterval}
-              onChange={(event) => setBillingInterval(event.target.value as BillingInterval)}
+              onChange={(event) => {
+                const nextInterval = event.target.value as BillingInterval;
+                setBillingInterval(nextInterval);
+                setAmount(precoSugerido(plans, plan, nextInterval));
+              }}
               className="rounded-md border bg-background px-3 py-2"
             >
               <option value="monthly">{t("Mensal")}</option>
@@ -314,6 +355,11 @@ export function OwnerSubscriptionManager({ organizationId }: { organizationId: s
           </label>
           <label className="grid gap-1 text-sm">
             {t("Preço acordado")}
+            <span className="text-xs text-muted-foreground">
+              {t(
+                "O valor do catálogo é uma sugestão editável; registre aqui o que foi combinado com a empresa.",
+              )}
+            </span>
             <div className="flex gap-2">
               <input
                 aria-label={t("Moeda ISO de 3 letras")}

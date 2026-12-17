@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useT } from "@/hooks/i18n/useT";
 import { copyToClipboard } from "@/lib/clipboard";
@@ -14,6 +14,40 @@ import {
 import { OwnerSubscriptionManager } from "./_subscription-manager";
 
 type Tenant = { id: string; slug: string; display_name: string };
+type PlanOffer = {
+  slug: "standard" | "pro" | "enterprise";
+  name: string;
+  active: boolean;
+  version: number;
+  monthly_price_cents: number | null;
+  annual_price_cents: number | null;
+};
+const PLANOS_FALLBACK: PlanOffer[] = [
+  {
+    slug: "standard",
+    name: "Essencial",
+    active: true,
+    version: 1,
+    monthly_price_cents: null,
+    annual_price_cents: null,
+  },
+  {
+    slug: "pro",
+    name: "Profissional",
+    active: true,
+    version: 1,
+    monthly_price_cents: null,
+    annual_price_cents: null,
+  },
+  {
+    slug: "enterprise",
+    name: "Escala",
+    active: true,
+    version: 1,
+    monthly_price_cents: null,
+    annual_price_cents: null,
+  },
+];
 type Invitation = { accept_url?: string; email_dispatched?: boolean; expires_at?: string };
 type OwnerApiPayload = {
   data?:
@@ -41,10 +75,27 @@ function defaultPeriodEnd(interval: "monthly" | "annual" | "custom"): string {
   return dataLocal(date);
 }
 
+function precoSugeridoDoCatalogo(
+  plans: PlanOffer[],
+  slug: PlanOffer["slug"] | "",
+  interval: "monthly" | "annual" | "custom",
+): string {
+  const plan = plans.find((item) => item.slug === slug);
+  const cents =
+    interval === "monthly"
+      ? plan?.monthly_price_cents
+      : interval === "annual"
+        ? plan?.annual_price_cents
+        : null;
+  return cents === null || cents === undefined ? "" : (cents / 100).toFixed(2);
+}
+
 export function OwnerConsole({ ownerEmail }: { ownerEmail: string }) {
   const t = useT();
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [selectedTenantId, setSelectedTenantId] = useState("");
+  const [planCatalog, setPlanCatalog] = useState<PlanOffer[]>([]);
+  const [planCatalogLoaded, setPlanCatalogLoaded] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [slug, setSlug] = useState("");
   const [plan, setPlan] = useState<"standard" | "pro" | "enterprise" | "">("");
@@ -63,6 +114,26 @@ export function OwnerConsole({ ownerEmail }: { ownerEmail: string }) {
   const [ownerInvitation, setOwnerInvitation] = useState<Invitation | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function loadPlanCatalog() {
+      try {
+        const response = await fetch("/api/v1/admin/plans", { cache: "no-store" });
+        const payload = (await response.json()) as { data?: PlanOffer[] };
+        if (active && response.ok && payload.data) {
+          setPlanCatalog(payload.data.filter((item) => item.active));
+          setPlanCatalogLoaded(true);
+        }
+      } catch {
+        // The fixed slugs remain available if the local catalog cannot load.
+      }
+    }
+    void loadPlanCatalog();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function readPayload(response: Response): Promise<OwnerApiPayload> {
     try {
@@ -312,16 +383,30 @@ export function OwnerConsole({ ownerEmail }: { ownerEmail: string }) {
             Plano
             <select
               value={plan}
-              onChange={(event) => setPlan(event.target.value as typeof plan)}
+              onChange={(event) => {
+                const nextPlan = event.target.value as typeof plan;
+                setPlan(nextPlan);
+                setSubscriptionAmount(
+                  precoSugeridoDoCatalogo(planCatalog, nextPlan, billingInterval),
+                );
+              }}
               required
               className="rounded-md border bg-background px-3 py-2"
             >
               <option value="" disabled>
                 {t("Selecione um plano")}
               </option>
-              <option value="standard">Standard</option>
-              <option value="pro">Pro</option>
-              <option value="enterprise">Enterprise</option>
+              {planCatalogLoaded && planCatalog.length === 0 ? (
+                <option value="" disabled>
+                  {t("Nenhum plano ativo. Reative um plano em Administração > Planos.")}
+                </option>
+              ) : (
+                (planCatalogLoaded ? planCatalog : PLANOS_FALLBACK).map((item) => (
+                  <option key={item.slug} value={item.slug}>
+                    {item.name} · {item.slug} · v{item.version}
+                  </option>
+                ))
+              )}
             </select>
           </label>
           <label className="grid gap-1 text-sm">
@@ -332,6 +417,7 @@ export function OwnerConsole({ ownerEmail }: { ownerEmail: string }) {
                 const next = event.target.value as typeof billingInterval;
                 setBillingInterval(next);
                 setPeriodEndsAt(defaultPeriodEnd(next));
+                setSubscriptionAmount(precoSugeridoDoCatalogo(planCatalog, plan, next));
               }}
               className="rounded-md border bg-background px-3 py-2"
             >
@@ -342,6 +428,11 @@ export function OwnerConsole({ ownerEmail }: { ownerEmail: string }) {
           </label>
           <label className="grid gap-1 text-sm">
             {t("Preço acordado (R$)")}
+            <span className="text-xs text-muted-foreground">
+              {t(
+                "O preço do catálogo é uma sugestão editável; registre o valor combinado com a empresa.",
+              )}
+            </span>
             <input
               type="number"
               min="0"
