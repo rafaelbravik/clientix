@@ -16,12 +16,23 @@ interface CustomerOption {
   billing_email: string;
 }
 
+interface ResellerPlanOption {
+  plan: "standard" | "pro" | "enterprise";
+  display_name: string;
+  annual_price_cents: number | string | null;
+  max_tenants_limit: number | null;
+  resale_allowed: boolean;
+  white_label: boolean;
+}
+
 export default function NewLicensePage() {
   const t = useT();
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedCustomerId = searchParams.get("customer_id");
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
+  const [resellerPlans, setResellerPlans] = useState<ResellerPlanOption[]>([]);
+  const [loadingResellerPlans, setLoadingResellerPlans] = useState(true);
   const [loadingCustomers, setLoadingCustomers] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +57,54 @@ export default function NewLicensePage() {
   const [resaleAllowed, setResaleAllowed] = useState(false);
   const [whiteLabel, setWhiteLabel] = useState(false);
   const [features, setFeatures] = useState("");
+  const selectedResellerPlan = resellerPlans.find((item) => item.plan === plan);
+
+  useEffect(() => {
+    let active = true;
+    void fetch("/api/v1/admin/licensing/plans", { cache: "no-store" })
+      .then(async (response) => {
+        const json = (await response.json()) as { data?: ResellerPlanOption[] };
+        if (!response.ok || !json.data) throw new Error("Catálogo de revenda indisponível.");
+        if (active) setResellerPlans(json.data);
+      })
+      .catch(() => {
+        if (active) setResellerPlans([]);
+      })
+      .finally(() => {
+        if (active) setLoadingResellerPlans(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function changeLicenseType(value: "enterprise" | "partner" | "internal") {
+    setLicenseType(value);
+    if (value === "partner") {
+      const firstPlan = resellerPlans.find((item) => item.plan === "standard");
+      if (firstPlan) {
+        setPlan(firstPlan.plan);
+        setMaxTenants(
+          firstPlan.max_tenants_limit === null ? "" : String(firstPlan.max_tenants_limit),
+        );
+        setWhiteLabel(firstPlan.white_label);
+        setResaleAllowed(firstPlan.resale_allowed);
+      }
+      return;
+    }
+    setResaleAllowed(false);
+    setWhiteLabel(false);
+  }
+
+  function changePlan(value: "standard" | "pro" | "enterprise") {
+    setPlan(value);
+    if (licenseType !== "partner") return;
+    const selected = resellerPlans.find((item) => item.plan === value);
+    if (!selected) return;
+    setMaxTenants(selected.max_tenants_limit === null ? "" : String(selected.max_tenants_limit));
+    setWhiteLabel(selected.white_label);
+    setResaleAllowed(selected.resale_allowed);
+  }
 
   const chooseTerm = (term: string) => {
     setTermPreset(term);
@@ -192,16 +251,54 @@ export default function NewLicensePage() {
           </label>
           <select
             value={plan}
-            onChange={(e) => setPlan(e.target.value as "standard" | "pro" | "enterprise")}
+            onChange={(e) => changePlan(e.target.value as "standard" | "pro" | "enterprise")}
+            disabled={licenseType === "partner" && loadingResellerPlans}
             className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:ring-1 focus:ring-ring focus:outline-hidden"
           >
-            <option value="standard">Essencial</option>
-            <option value="pro">Profissional</option>
-            <option value="enterprise">Escala</option>
+            {licenseType === "partner" && resellerPlans.length > 0 ? (
+              resellerPlans.map((item) => (
+                <option key={item.plan} value={item.plan}>
+                  {item.display_name}
+                </option>
+              ))
+            ) : (
+              <>
+                <option value="standard">Essencial</option>
+                <option value="pro">Profissional</option>
+                <option value="enterprise">Escala</option>
+              </>
+            )}
           </select>
           <p className="mt-1 text-xs text-muted-foreground">
-            {t("Este plano comercial da instalação é independente dos planos dos tenants.")}
+            {licenseType === "partner"
+              ? "Este é o plano anual da instalação. A assinatura Cloud de cada tenant é separada."
+              : t("Este plano comercial da instalação é independente dos planos dos tenants.")}
           </p>
+          {licenseType === "partner" && loadingResellerPlans && (
+            <p role="status" className="mt-1 text-xs text-muted-foreground">
+              Carregando catálogo de revenda…
+            </p>
+          )}
+          {licenseType === "partner" && !loadingResellerPlans && resellerPlans.length === 0 && (
+            <p role="alert" className="mt-1 text-xs text-destructive">
+              Catálogo de revenda indisponível. Atualize o Control Plane antes de emitir esta
+              licença.
+            </p>
+          )}
+          {licenseType === "partner" && selectedResellerPlan && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Referência:{" "}
+              {selectedResellerPlan.annual_price_cents === null
+                ? "preço anual a definir"
+                : new Intl.NumberFormat("pt-BR", {
+                    style: "currency",
+                    currency: "BRL",
+                  }).format(Number(selectedResellerPlan.annual_price_cents) / 100) + " por ano"}
+              {selectedResellerPlan.max_tenants_limit === null
+                ? " · empresas ilimitadas"
+                : " · até " + selectedResellerPlan.max_tenants_limit + " empresas"}
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-4">
@@ -212,12 +309,14 @@ export default function NewLicensePage() {
             <select
               value={licenseType}
               onChange={(e) =>
-                setLicenseType(e.target.value as "enterprise" | "partner" | "internal")
+                changeLicenseType(e.target.value as "enterprise" | "partner" | "internal")
               }
               className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:ring-1 focus:ring-ring focus:outline-hidden"
             >
               <option value="enterprise">Enterprise</option>
-              <option value="partner">Partner</option>
+              <option value="partner" disabled={loadingResellerPlans || resellerPlans.length === 0}>
+                Partner
+              </option>
               <option value="internal">Internal</option>
             </select>
           </div>
@@ -300,10 +399,28 @@ export default function NewLicensePage() {
             <Input
               type="number"
               min="1"
-              placeholder="Ilimitado"
+              max={
+                licenseType === "partner"
+                  ? (selectedResellerPlan?.max_tenants_limit ?? undefined)
+                  : 1_000_000
+              }
+              placeholder={
+                licenseType === "partner" && selectedResellerPlan?.white_label
+                  ? "Ilimitado"
+                  : "Informe a quantidade"
+              }
               value={maxTenants}
               onChange={(e) => setMaxTenants(e.target.value)}
+              required={licenseType === "partner" && !selectedResellerPlan?.white_label}
+              disabled={licenseType === "partner" && !!selectedResellerPlan?.white_label}
             />
+            {licenseType === "partner" && selectedResellerPlan && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {selectedResellerPlan.white_label
+                  ? "White Label não tem limite comercial de empresas."
+                  : "Escolha quantas empresas a licença incluirá, até o teto do plano."}
+              </p>
+            )}
           </div>
         </div>
 
@@ -318,33 +435,54 @@ export default function NewLicensePage() {
           />
         </div>
 
-        <div className="flex items-center gap-6 pt-2">
-          <label className="flex cursor-pointer items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={whiteLabel}
-              onChange={(e) => setWhiteLabel(e.target.checked)}
-              className="rounded-md border-input text-primary"
-            />
-            White Label Autorizado
-          </label>
+        {licenseType === "partner" ? (
+          <div className="rounded-md bg-muted/40 p-3 text-sm">
+            <p className="font-medium">
+              Revenda habilitada{selectedResellerPlan?.white_label ? " · White Label" : ""}
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              A licença anual cobre o uso do Clientix e a capacidade contratada. VPS, domínio,
+              backups, WhatsApp/API e demais serviços externos são contratados e pagos pelo
+              revendedor.
+            </p>
+          </div>
+        ) : (
+          <div className="flex items-center gap-6 pt-2">
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={whiteLabel}
+                onChange={(e) => setWhiteLabel(e.target.checked)}
+                className="rounded-md border-input text-primary"
+              />
+              White Label Autorizado
+            </label>
 
-          <label className="flex cursor-pointer items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={resaleAllowed}
-              onChange={(e) => setResaleAllowed(e.target.checked)}
-              className="rounded-md border-input text-primary"
-            />
-            Revenda Autorizada (Partner)
-          </label>
-        </div>
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={resaleAllowed}
+                onChange={(e) => setResaleAllowed(e.target.checked)}
+                className="rounded-md border-input text-primary"
+              />
+              Revenda Autorizada (Partner)
+            </label>
+          </div>
+        )}
 
         <div className="flex justify-end gap-3 border-t pt-4">
           <Button asChild variant="outline" type="button">
             <Link href="/admin/licenses">Cancelar</Link>
           </Button>
-          <Button type="submit" disabled={submitting || customers.length === 0}>
+          <Button
+            type="submit"
+            disabled={
+              submitting ||
+              customers.length === 0 ||
+              (licenseType === "partner" &&
+                (loadingResellerPlans || resellerPlans.length === 0 || !selectedResellerPlan))
+            }
+          >
             {submitting && <CircleNotch className="mr-1.5 h-4 w-4 animate-spin" />}
             {t("Criar rascunho")}
           </Button>

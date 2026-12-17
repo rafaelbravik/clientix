@@ -15,17 +15,17 @@ No Clientix Cloud operado pelo projeto, cada empresa contratante tem uma assinat
 
 Em uma instalação self-host, a licença `ACT_...` autoriza a instalação inteira. O revendedor opera a infraestrutura, decide se cobra as próprias empresas clientes e define os termos comerciais que oferece a elas. A licença de instalação e uma assinatura Cloud por tenant são produtos diferentes, conforme [ADR-0005](../adr/0005-cloud-direto-e-assinatura-por-tenant.md) e [ADR-0004](../adr/0004-cobranca-do-revendedor.md).
 
-A política comercial do Clientix Cloud é administrada pelo projeto. O catálogo de planos que um revendedor oferece às empresas da sua instalação deve poder ser configurado pelo administrador daquela instalação, sem alterar as regras de outras instalações. O sistema ainda não tem um editor completo desse catálogo; hoje há planos semeados e a cobrança segue manual.
+A política comercial do Clientix Cloud é administrada pelo projeto. Cada instalação tem seu próprio catálogo de planos para as empresas que administra, sem alterar o catálogo de outras instalações. O proprietário da instalação configura valores mensais e anuais em `/admin/plans`; a tela `/owner` usa esses preços como sugestões editáveis para cada empresa. A cobrança segue manual.
 
 ## Preços iniciais de referência
 
-| Oferta | Valor de referência | Unidade e condições |
-| --- | ---: | --- |
-| Cloud Essencial | R$ 197 | Por empresa, por mês |
-| Cloud Profissional | R$ 397 | Por empresa, por mês |
-| Revenda Start | R$ 697 | Por ano, instalação própria, capacidade de até 3 empresas |
-| Revenda Pro | R$ 1.490,90 | Por ano, instalação própria, capacidade de até 10 empresas |
-| White Label | A definir | Anual, nível premium, quantidade ilimitada de empresas clientes |
+| Oferta             | Valor de referência | Unidade e condições                                             |
+| ------------------ | ------------------: | --------------------------------------------------------------- |
+| Cloud Essencial    |              R$ 197 | Por empresa, por mês                                            |
+| Cloud Profissional |              R$ 397 | Por empresa, por mês                                            |
+| Revenda Start      |              R$ 697 | Por ano, instalação própria, capacidade de até 3 empresas       |
+| Revenda Pro        |         R$ 1.490,90 | Por ano, instalação própria, capacidade de até 10 empresas      |
+| White Label        |           A definir | Anual, nível premium, quantidade ilimitada de empresas clientes |
 
 Os valores Cloud e os dois valores anuais de revenda são hipóteses comerciais iniciais aprovadas para orientar o material e a implementação. A quantidade de empresas incluídas na revenda deve ser escolhida na contratação dentro do limite do nível: até 3 no Start ou até 10 no Pro. A contratação acima da capacidade requer troca de nível ou acordo próprio. O preço do White Label permanece em aberto e deve ficar acima do Revenda Pro.
 
@@ -51,7 +51,7 @@ O período começa quando a empresa é criada e o convite inicial é emitido. O 
 
 A tela `/owner` permite atribuir um plano, registrar preço negociado por empresa, moeda, ciclo, período e estado da assinatura. O preço e o estado são administrados manualmente. A assinatura admite ciclos mensal, anual ou personalizado. Não há checkout, faturas, cobrança automática ou portal de autoatendimento.
 
-O catálogo inicial contém identificadores técnicos como Essencial (`standard`), Profissional (`pro`) e Escala (`enterprise`). Os limites técnicos semeados não são a tabela comercial acima e não devem substituir os preços de referência. O Cloud é cobrado por tenant; a licença `ACT_...` de self-host continua valendo para a instalação inteira.
+O catálogo inicial contém identificadores técnicos como Essencial (`standard`), Profissional (`pro`) e Escala (`enterprise`). Essencial e Profissional começam com sugestões de R$ 197/mês e R$ 397/mês; os valores anuais seguem sem configuração inicial. O Owner pode ajustar o preço acordado de cada empresa. O catálogo de assinaturas por tenant é independente da licença `ACT_...`: Revenda Start/Pro e White Label continuam controlando a instalação inteira e a capacidade de empresas, com VPS e serviços externos por conta do revendedor.
 
 ## Regras de acesso, atraso e cancelamento
 
@@ -66,28 +66,27 @@ O catálogo inicial contém identificadores técnicos como Essencial (`standard`
 
 ## Catálogo e mudanças de plano
 
-A experiência deve permitir que cada instalação configure seus próprios planos e preços para os tenants que ela administra. No Cloud Clientix, os planos são administrados pelo operador do Cloud. Em self-host, o catálogo do revendedor não altera a tabela de preços do Clientix Cloud nem o catálogo de qualquer outra instalação.
+Cada instalação configura seus próprios planos e preços para os tenants que administra. No Cloud Clientix, o operador do Cloud configura o catálogo. Em self-host, o catálogo do revendedor não altera a tabela de preços do Cloud nem o catálogo de qualquer outra instalação.
 
-Um plano que já tenha assinaturas não deve ser apagado. Mudanças de preço, limites ou recursos devem preservar os termos das assinaturas vigentes até a renovação ou migração explícita acordada com a empresa. O sistema ainda precisa de versionamento comercial antes que o catálogo possa ser editado sem alterar contratos existentes.
+A tela `/admin/plans` permite alterar os preços sugeridos, limites e recursos dos slugs existentes. Cada alteração comercial ou de quota cria uma revisão imutável. A assinatura grava a revisão aceita; mudanças posteriores no catálogo não alteram empresas vigentes. Uma nova assinatura ou renovação (novo início de período) adota a revisão atual. Preços do catálogo são apenas referências: o Owner registra manualmente o valor negociado em cada assinatura. Nenhum gateway ou cobrança automática é iniciado.
 
 ## Decisões ainda em aberto
 
-| Decisão | Estado |
-| --- | --- |
-| Preço inicial Cloud Essencial (R$ 197/mês) e Profissional (R$ 397/mês) | Definido como referência inicial; cobrança manual |
-| Teste gratuito de 7 dias, com opções de 15 e 30 | Definido; seleção pelo Owner disponível no PR #36 |
-| Teto de IA nos planos Cloud | Não haverá teto no plano; custo do provedor é separado |
+| Decisão                                                                    | Estado                                                                               |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Preço inicial Cloud Essencial (R$ 197/mês) e Profissional (R$ 397/mês)     | Definido como referência inicial; cobrança manual                                    |
+| Teste gratuito de 7 dias, com opções de 15 e 30                            | Definido; seleção pelo Owner disponível no PR #36                                    |
+| Teto de IA nos planos Cloud                                                | Não haverá teto no plano; custo do provedor é separado                               |
 | Revenda Start (R$ 697/ano, até 3 empresas) e Pro (R$ 1.490,90/ano, até 10) | Definidos como referências iniciais; VPS e serviços externos por conta do revendedor |
-| White Label anual, acima do Revenda Pro e sem limite comercial de empresas | Direção definida; preço a definir e infraestrutura por conta do parceiro |
-| Editor de catálogo por instalação e versionamento de planos | Trabalho futuro; preservar assinaturas existentes |
-| Gateway, checkout, notas fiscais, reembolsos, disputa e inadimplência | Decidir e validar antes de automatizar pagamentos |
+| White Label anual, acima do Revenda Pro e sem limite comercial de empresas | Direção definida; preço a definir e infraestrutura por conta do parceiro             |
+| Editor de catálogo por instalação e versionamento de planos                | Implementado; preços sugeridos e revisões aceitas ficam separados                    |
+| Gateway, checkout, notas fiscais, reembolsos, disputa e inadimplência      | Decidir e validar antes de automatizar pagamentos                                    |
 
 ## Próximas etapas antes da cobrança automática
 
 1. Manter cobrança manual enquanto são definidos contratos, comunicação de preços e responsabilidade por serviços externos.
-2. Implementar catálogo editável por instalação com versões que preservem os termos acordados com as empresas existentes.
-3. Conferir a jornada de criação, teste, alteração de plano, vencimento e cancelamento para Cloud e revendedores.
-4. Só então escolher o provedor e implementar checkout, idempotência, webhooks, conciliação, tentativas, cancelamento e tratamento de falhas.
-5. Validar requisitos fiscais, contratuais e de proteção ao consumidor antes de processar pagamentos reais.
+2. Conferir a jornada de criação, teste, alteração de plano, renovação, vencimento e cancelamento para Cloud e revendedores.
+3. Só então escolher o provedor e implementar checkout, idempotência, webhooks, conciliação, tentativas, cancelamento e tratamento de falhas.
+4. Validar requisitos fiscais, contratuais e de proteção ao consumidor antes de processar pagamentos reais.
 
 Esta proposta não escolhe um gateway, não cria cobrança automática e não altera a licença MIT.

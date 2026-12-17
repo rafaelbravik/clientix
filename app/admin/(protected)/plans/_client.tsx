@@ -15,11 +15,16 @@ const FEATURES = [
 
 type FeatureKey = (typeof FEATURES)[number][0];
 type PlanFeatures = Record<FeatureKey, boolean>;
+type PlanPriceInput = { monthly: string; annual: string };
+type PlanPriceInputs = Record<"standard" | "pro" | "enterprise", PlanPriceInput>;
 
 export interface PlatformPlan {
   slug: "standard" | "pro" | "enterprise";
   name: string;
   active: boolean;
+  monthly_price_cents: number | null;
+  annual_price_cents: number | null;
+  version: number;
   max_users: number | null;
   max_channels: number | null;
   allowed_channels: string[] | null;
@@ -33,6 +38,17 @@ function numberOrUnlimited(value: string): number | null | undefined {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
+function centsFromPriceInput(value: string): number | null | undefined {
+  if (value.trim() === "") return null;
+  const amount = Number(value.replace(",", "."));
+  if (!Number.isFinite(amount) || amount < 0 || amount > 9_999_999_999) return undefined;
+  return Math.round(amount * 100);
+}
+
+function priceInput(value: number | null): string {
+  return value === null ? "" : (value / 100).toFixed(2);
+}
+
 export function PlatformPlansClient({
   initialPlans,
   canEdit,
@@ -42,12 +58,26 @@ export function PlatformPlansClient({
 }) {
   const t = useT();
   const [plans, setPlans] = useState(initialPlans);
+  const [priceInputs, setPriceInputs] = useState<PlanPriceInputs>(
+    () =>
+      Object.fromEntries(
+        initialPlans.map((plan) => [
+          plan.slug,
+          {
+            monthly: priceInput(plan.monthly_price_cents),
+            annual: priceInput(plan.annual_price_cents),
+          },
+        ]),
+      ) as PlanPriceInputs,
+  );
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
   function updatePlan(slug: PlatformPlan["slug"], update: Partial<PlatformPlan>) {
-    setPlans((current) => current.map((plan) => plan.slug === slug ? { ...plan, ...update } : plan));
+    setPlans((current) =>
+      current.map((plan) => (plan.slug === slug ? { ...plan, ...update } : plan)),
+    );
   }
 
   async function save(plan: PlatformPlan) {
@@ -56,8 +86,20 @@ export function PlatformPlansClient({
     setSuccess(null);
     const maxUsers = numberOrUnlimited(String(plan.max_users ?? ""));
     const maxChannels = numberOrUnlimited(String(plan.max_channels ?? ""));
-    if (maxUsers === undefined || maxChannels === undefined) {
-      setError(t("Informe um limite inteiro positivo ou deixe vazio para ilimitado."));
+    const prices = priceInputs[plan.slug];
+    const monthlyPrice = centsFromPriceInput(prices.monthly);
+    const annualPrice = centsFromPriceInput(prices.annual);
+    if (
+      maxUsers === undefined ||
+      maxChannels === undefined ||
+      monthlyPrice === undefined ||
+      annualPrice === undefined
+    ) {
+      setError(
+        t(
+          "Confira os preços e limites: preços devem ser zero ou maiores; limites positivos ou vazios para ilimitado.",
+        ),
+      );
       setSaving(null);
       return;
     }
@@ -71,17 +113,34 @@ export function PlatformPlansClient({
           active: plan.active,
           max_users: maxUsers,
           max_channels: maxChannels,
+          monthly_price_cents: monthlyPrice,
+          annual_price_cents: annualPrice,
           allowed_channels: plan.allowed_channels,
           features: plan.features,
         }),
       });
-      const payload = await response.json() as { data?: PlatformPlan; error?: { message?: string } };
+      const payload = (await response.json()) as {
+        data?: PlatformPlan;
+        error?: { message?: string };
+      };
       if (!response.ok || !payload.data) {
         setError(payload.error?.message ?? t("Não foi possível salvar o plano."));
         return;
       }
-      updatePlan(plan.slug, payload.data);
-      setSuccess(t("Plano salvo. As verificações de quota passam a usar estes valores."));
+      const savedPlan = payload.data;
+      updatePlan(plan.slug, savedPlan);
+      setPriceInputs((current) => ({
+        ...current,
+        [plan.slug]: {
+          monthly: priceInput(savedPlan.monthly_price_cents),
+          annual: priceInput(savedPlan.annual_price_cents),
+        },
+      }));
+      setSuccess(
+        t(
+          "Catálogo salvo. Novas assinaturas usam a revisão atual; as empresas vigentes mantêm a revisão contratada.",
+        ),
+      );
     } catch {
       setError(t("Não foi possível falar com o servidor."));
     } finally {
@@ -94,25 +153,46 @@ export function PlatformPlansClient({
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{t("Planos")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {t("Os slugs existentes permanecem estáveis. Atribuição, limites e recursos usam o mesmo catálogo consultado por checkFeatureQuota.")}
+          {t(
+            "Os slugs existentes permanecem estáveis. O catálogo local define preços de referência, limites e recursos para novas assinaturas.",
+          )}
         </p>
       </header>
       {!canEdit && (
         <p className="rounded-md border bg-muted/40 p-3 text-sm" role="status">
-          {t("Seu papel de administrador global permite consultar os planos. Alterações são restritas ao proprietário.")}
+          {t(
+            "Seu papel de administrador global permite consultar os planos. Alterações são restritas ao proprietário.",
+          )}
         </p>
       )}
-      {error && <p className="rounded-md border border-destructive/40 p-3 text-sm text-destructive" role="alert">{error}</p>}
-      {success && <p className="rounded-md border border-accent/40 p-3 text-sm" role="status">{success}</p>}
+      {error && (
+        <p
+          className="rounded-md border border-destructive/40 p-3 text-sm text-destructive"
+          role="alert"
+        >
+          {error}
+        </p>
+      )}
+      {success && (
+        <p className="rounded-md border border-accent/40 p-3 text-sm" role="status">
+          {success}
+        </p>
+      )}
       <div className="grid gap-4 xl:grid-cols-3">
         {plans.map((plan) => (
           <Card key={plan.slug}>
             <CardHeader>
               <CardTitle className="flex items-center justify-between gap-3">
                 <span>{plan.name}</span>
-                <span className="font-mono text-xs text-muted-foreground">{plan.slug}</span>
+                <span className="font-mono text-xs text-muted-foreground">
+                  {plan.slug} · v{plan.version}
+                </span>
               </CardTitle>
-              <CardDescription>{t("Limites e recursos efetivos deste nível para novas e atuais empresas.")}</CardDescription>
+              <CardDescription>
+                {t(
+                  "Preço, limites e recursos para novas assinaturas. As revisões vigentes das empresas não mudam quando você edita o catálogo.",
+                )}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <form
@@ -134,12 +214,79 @@ export function PlatformPlansClient({
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-2">
+                    <Label htmlFor={"plan-monthly-price-" + plan.slug}>
+                      {t("Preço mensal sugerido (R$)")}
+                    </Label>
+                    <Input
+                      id={"plan-monthly-price-" + plan.slug}
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={priceInputs[plan.slug].monthly}
+                      placeholder={t("Não configurado")}
+                      onChange={(event) =>
+                        setPriceInputs((current) => ({
+                          ...current,
+                          [plan.slug]: { ...current[plan.slug], monthly: event.target.value },
+                        }))
+                      }
+                      disabled={!canEdit || saving !== null}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor={"plan-annual-price-" + plan.slug}>
+                      {t("Preço anual sugerido (R$)")}
+                    </Label>
+                    <Input
+                      id={"plan-annual-price-" + plan.slug}
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={priceInputs[plan.slug].annual}
+                      placeholder={t("Não configurado")}
+                      onChange={(event) =>
+                        setPriceInputs((current) => ({
+                          ...current,
+                          [plan.slug]: { ...current[plan.slug], annual: event.target.value },
+                        }))
+                      }
+                      disabled={!canEdit || saving !== null}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
                     <Label htmlFor={"plan-users-" + plan.slug}>{t("Usuários")}</Label>
-                    <Input id={"plan-users-" + plan.slug} type="number" min={1} value={plan.max_users ?? ""} placeholder={t("Ilimitado")} onChange={(event) => updatePlan(plan.slug, { max_users: event.target.value === "" ? null : Number(event.target.value) })} disabled={!canEdit || saving !== null} />
+                    <Input
+                      id={"plan-users-" + plan.slug}
+                      type="number"
+                      min={1}
+                      value={plan.max_users ?? ""}
+                      placeholder={t("Ilimitado")}
+                      onChange={(event) =>
+                        updatePlan(plan.slug, {
+                          max_users: event.target.value === "" ? null : Number(event.target.value),
+                        })
+                      }
+                      disabled={!canEdit || saving !== null}
+                    />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor={"plan-channels-" + plan.slug}>{t("Canais")}</Label>
-                    <Input id={"plan-channels-" + plan.slug} type="number" min={1} value={plan.max_channels ?? ""} placeholder={t("Ilimitado")} onChange={(event) => updatePlan(plan.slug, { max_channels: event.target.value === "" ? null : Number(event.target.value) })} disabled={!canEdit || saving !== null} />
+                    <Input
+                      id={"plan-channels-" + plan.slug}
+                      type="number"
+                      min={1}
+                      value={plan.max_channels ?? ""}
+                      placeholder={t("Ilimitado")}
+                      onChange={(event) =>
+                        updatePlan(plan.slug, {
+                          max_channels:
+                            event.target.value === "" ? null : Number(event.target.value),
+                        })
+                      }
+                      disabled={!canEdit || saving !== null}
+                    />
                   </div>
                 </div>
                 <div className="space-y-2">
@@ -148,7 +295,16 @@ export function PlatformPlansClient({
                     id={"plan-channel-list-" + plan.slug}
                     value={plan.allowed_channels?.join(", ") ?? ""}
                     placeholder={t("Todos")}
-                    onChange={(event) => updatePlan(plan.slug, { allowed_channels: event.target.value.trim() ? event.target.value.split(",").map((value) => value.trim()).filter(Boolean) : null })}
+                    onChange={(event) =>
+                      updatePlan(plan.slug, {
+                        allowed_channels: event.target.value.trim()
+                          ? event.target.value
+                              .split(",")
+                              .map((value) => value.trim())
+                              .filter(Boolean)
+                          : null,
+                      })
+                    }
                     disabled={!canEdit || saving !== null}
                   />
                 </div>
@@ -160,16 +316,29 @@ export function PlatformPlansClient({
                         <input
                           type="checkbox"
                           checked={plan.features[key]}
-                          onChange={(event) => updatePlan(plan.slug, { features: { ...plan.features, [key]: event.target.checked } })}
+                          onChange={(event) =>
+                            updatePlan(plan.slug, {
+                              features: { ...plan.features, [key]: event.target.checked },
+                            })
+                          }
                           disabled={!canEdit || saving !== null}
                         />
-                        {key === "campaigns" ? t("Campanhas") : key === "ai_agent" ? t("Agente de IA") : t("Chamadas de voz")}
+                        {key === "campaigns"
+                          ? t("Campanhas")
+                          : key === "ai_agent"
+                            ? t("Agente de IA")
+                            : t("Chamadas de voz")}
                       </label>
                     ))}
                   </div>
                 </fieldset>
                 <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={plan.active} onChange={(event) => updatePlan(plan.slug, { active: event.target.checked })} disabled={!canEdit || saving !== null} />
+                  <input
+                    type="checkbox"
+                    checked={plan.active}
+                    onChange={(event) => updatePlan(plan.slug, { active: event.target.checked })}
+                    disabled={!canEdit || saving !== null}
+                  />
                   {t("Plano disponível para atribuição")}
                 </label>
                 {canEdit && (

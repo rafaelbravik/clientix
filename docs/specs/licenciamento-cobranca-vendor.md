@@ -11,6 +11,8 @@ Nesta wave, `MANUAL` é o único provedor habilitado. Stripe e Mercado Pago perm
 ## Dados e invariantes
 
 - `billing_subscriptions` guarda ciclo, moeda, preço em centavos, datas e política de inadimplência.
+- O catálogo `control_plane.licensing_plan_catalog` define as referências anuais para licenças `partner`: Revenda Start (`standard`, R$ 697,00, até 3 empresas), Revenda Pro (`pro`, R$ 1.490,90, até 10) e White Label (`enterprise`, preço a definir, sem limite comercial). Platform Admin pode editar os preços de referência e o teto dos dois níveis limitados. O teto não pode ficar abaixo de uma licença já emitida; preços de assinaturas existentes não são alterados pelo catálogo.
+- Licenças de revenda são anuais. A quantidade de empresas é escolhida na emissão até o teto do plano; White Label usa capacidade `null`. VPS, domínio, backups e serviços externos são responsabilidade do revendedor.
 - `billing_invoices` identifica o período cobrado, vencimento e estado financeiro.
 - `billing_payments` não armazena cartão, token ou credencial do provedor.
 - `billing_events` é append-only para o papel de runtime do Control Plane.
@@ -30,6 +32,8 @@ Nesta wave, `MANUAL` é o único provedor habilitado. Stripe e Mercado Pago perm
 `pnpm control-plane:billing-scheduler` inicia um processo durável somente no deployment privado do Vendor. O intervalo vem de `CONTROL_PLANE_BILLING_SCHEDULER_INTERVAL_MS` (default `900000`, mínimo um minuto). O processo roda um ciclo imediatamente e agenda o seguinte após a conclusão. O lock PostgreSQL `pg_try_advisory_lock` evita ciclos simultâneos entre réplicas; lock perdido/erro não é logado com payload, segredo ou PII, e o próximo ciclo tenta novamente. Cada execução processa vencimentos, `PAST_DUE`, billing grace, política de inadimplência, alertas deduplicados, emissão de invoice e reconciliação. O comando one-shot `pnpm control-plane:billing-maintenance` continua disponível e também adquire o mesmo lock.
 
 Operações mutáveis de navegador exigem Platform Admin com scope `full`, MFA quando exigido, same-origin e guard contra escrita em impersonação read-only. Confirmações de pagamento, cancelamento e refund são explícitas. A listagem de faturas é paginada.
+
+O catálogo de revenda é editado em `/admin/licensing/plans`. A leitura exige Platform Admin; alterações exigem Platform Admin com MFA/scope de escrita, same-origin e guard de suporte. O catálogo e sua migration pertencem apenas ao Control Plane Vendor, não ao Customer Runtime nem ao baseline Supabase do cliente.
 
 ## Limites conhecidos
 

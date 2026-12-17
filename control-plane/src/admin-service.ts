@@ -58,6 +58,18 @@ export interface LicenseRecord {
   days_remaining?: number;
 }
 
+export interface ResellerPlanCatalogRecord {
+  plan: LicenseRecord["plan"];
+  slug: "reseller_start" | "reseller_pro" | "white_label";
+  display_name: string;
+  annual_price_cents: number | string | null;
+  max_tenants_limit: number | null;
+  resale_allowed: boolean;
+  white_label: boolean;
+  updated_by: string | null;
+  updated_at: string;
+}
+
 export interface ActivationCodeRecord {
   id: string;
   license_id: string;
@@ -831,6 +843,106 @@ export class ControlPlaneAdminService {
   // 2. LICENSES
   // =========================================================================
 
+  async listResellerPlanCatalog(): Promise<ResellerPlanCatalogRecord[]> {
+    const result = await this.ctx.db.query<ResellerPlanCatalogRecord>(
+      `select plan, slug, display_name, annual_price_cents, max_tenants_limit,
+              resale_allowed, white_label, updated_by, updated_at
+         from control_plane.licensing_plan_catalog
+        order by case plan when 'standard' then 1 when 'pro' then 2 else 3 end;`,
+    );
+    return result.rows;
+  }
+
+  async updateResellerPlanCatalog(input: {
+    plan: LicenseRecord["plan"];
+    annual_price_cents: number | null;
+    max_tenants_limit: number | null;
+    actor: string;
+    request_id: string;
+  }): Promise<ResellerPlanCatalogRecord> {
+    if (
+      !Number.isSafeInteger(input.annual_price_cents ?? 0) ||
+      (input.annual_price_cents !== null && input.annual_price_cents < 0) ||
+      (input.plan !== "enterprise" && input.annual_price_cents === null) ||
+      (input.plan === "enterprise"
+        ? input.max_tenants_limit !== null
+        : !Number.isInteger(input.max_tenants_limit) ||
+          input.max_tenants_limit === null ||
+          input.max_tenants_limit < 1 ||
+          input.max_tenants_limit > 1_000_000)
+    ) {
+      throw new Error("Invalid reseller plan catalog values.");
+    }
+
+    if (input.plan === "enterprise" && input.annual_price_cents !== null) {
+      const pro = await this.ctx.db.query<{ annual_price_cents: number | string | null }>(
+        `select annual_price_cents
+           from control_plane.licensing_plan_catalog
+          where plan = 'pro';`,
+      );
+      const proPrice = pro.rows[0]?.annual_price_cents;
+      if (
+        proPrice !== null &&
+        proPrice !== undefined &&
+        input.annual_price_cents <= Number(proPrice)
+      ) {
+        throw new Error("White Label reference price must be higher than Revenda Pro.");
+      }
+    }
+
+    const result = await this.ctx.db.query<ResellerPlanCatalogRecord>(
+      `with previous as (
+         select * from control_plane.licensing_plan_catalog where plan = $1 for update
+       ), updated as (
+         update control_plane.licensing_plan_catalog as catalog
+            set annual_price_cents = $2,
+                max_tenants_limit = $3,
+                updated_by = $4,
+                updated_at = now()
+           from previous
+          where catalog.plan = previous.plan
+         returning catalog.*
+       ), audited as (
+         insert into control_plane.licensing_events
+           (license_id, installation_id, event_type, payload, actor, actor_type, actor_id, request_id, created_at)
+         select null,
+                null,
+                'RESELLER_PLAN_CATALOG_UPDATED',
+                jsonb_build_object(
+                  'plan', updated.slug,
+                  'changes', jsonb_build_object(
+                    'annual_price_cents', jsonb_build_object(
+                      'from', previous.annual_price_cents,
+                      'to', updated.annual_price_cents
+                    ),
+                    'max_tenants_limit', jsonb_build_object(
+                      'from', previous.max_tenants_limit,
+                      'to', updated.max_tenants_limit
+                    )
+                  )
+                ),
+                'admin',
+                'ADMIN',
+                $4,
+                $5,
+                now()
+           from updated
+           join previous using (plan)
+       )
+       select * from updated;`,
+      [
+        input.plan,
+        input.annual_price_cents,
+        input.max_tenants_limit,
+        input.actor,
+        input.request_id,
+      ],
+    );
+    const plan = result.rows[0];
+    if (!plan) throw new Error("Reseller plan was not found.");
+    return plan;
+  }
+
   async listLicenses(params?: {
     status?: LicenseRecord["status"];
     license_type?: LicenseType;
@@ -1026,6 +1138,33 @@ export class ControlPlaneAdminService {
     }
     const status = input.status ?? "DRAFT";
     const plan = input.plan ?? "pro";
+    const maxTenants = input.max_tenants ?? null;
+    let resaleAllowed = Boolean(input.resale_allowed);
+    let whiteLabel = Boolean(input.white_label);
+
+    if (input.license_type === "partner") {
+      const catalogResult = await this.ctx.db.query<ResellerPlanCatalogRecord>(
+        `select plan, slug, display_name, annual_price_cents, max_tenants_limit,
+                resale_allowed, white_label, updated_by, updated_at
+           from control_plane.licensing_plan_catalog
+          where plan = $1;`,
+        [plan],
+      );
+      const resellerPlan = catalogResult.rows[0];
+      if (!resellerPlan) throw new Error("Reseller plan is not available.");
+      if (resellerPlan.white_label) {
+        if (maxTenants !== null)
+          throw new Error("White Label licenses must keep the tenant limit unset.");
+      } else if (
+        maxTenants === null ||
+        resellerPlan.max_tenants_limit === null ||
+        maxTenants > resellerPlan.max_tenants_limit
+      ) {
+        throw new Error("Tenant count exceeds the selected reseller plan capacity.");
+      }
+      resaleAllowed = resellerPlan.resale_allowed;
+      whiteLabel = resellerPlan.white_label;
+    }
 
     // Resolve or validate active signing key
     let keyId = input.signing_key_id;
@@ -1060,9 +1199,9 @@ export class ControlPlaneAdminService {
           plan,
           status,
           input.max_installations,
-          input.max_tenants ?? null,
-          Boolean(input.resale_allowed),
-          Boolean(input.white_label),
+          maxTenants,
+          resaleAllowed,
+          whiteLabel,
           features,
           validFrom.toISOString(),
           expiresAt.toISOString(),
@@ -1091,9 +1230,9 @@ export class ControlPlaneAdminService {
             plan,
             status,
             input.max_installations,
-            input.max_tenants ?? null,
-            Boolean(input.resale_allowed),
-            Boolean(input.white_label),
+            maxTenants,
+            resaleAllowed,
+            whiteLabel,
             features,
             validFrom.toISOString(),
             expiresAt.toISOString(),

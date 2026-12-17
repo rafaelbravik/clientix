@@ -2,7 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { channelBrand } from "@/lib/channels/presentation";
 
 export type TenantPlan = "standard" | "pro" | "enterprise";
-export type TenantSubscriptionStatus = "trialing" | "active" | "past_due" | "canceled" | "suspended" | "expired";
+export type TenantSubscriptionStatus =
+  "trialing" | "active" | "past_due" | "canceled" | "suspended" | "expired";
 
 export interface PlanFeatureMatrix {
   campaigns: boolean;
@@ -62,7 +63,8 @@ export const DEFAULT_PLAN_LIMITS: Record<TenantPlan, PlanLimits> = {
  * possíveis overrides específicos configurados em `organizations.settings.plan_limits`.
  */
 function tenantPlanFromSettings(settings: Record<string, unknown> | null | undefined): TenantPlan {
-  const planRaw = typeof settings?.plan === "string" ? settings.plan.toLowerCase().trim() : "standard";
+  const planRaw =
+    typeof settings?.plan === "string" ? settings.plan.toLowerCase().trim() : "standard";
   return planRaw === "pro" || planRaw === "enterprise" ? planRaw : "standard";
 }
 
@@ -71,16 +73,21 @@ function mergePlanOverrides(
   base: PlanLimits,
 ): PlanLimits {
   const overridesRaw = settings?.plan_limits;
-  const overrides = (typeof overridesRaw === "object" && overridesRaw !== null && !Array.isArray(overridesRaw))
-    ? (overridesRaw as Record<string, unknown>)
-    : {};
+  const overrides =
+    typeof overridesRaw === "object" && overridesRaw !== null && !Array.isArray(overridesRaw)
+      ? (overridesRaw as Record<string, unknown>)
+      : {};
 
   // Normalização segura de max_users: deve ser inteiro positivo ou null (ilimitado)
   let maxUsers: number | null = base.max_users;
   if ("max_users" in overrides) {
     if (overrides.max_users === null) {
       maxUsers = null;
-    } else if (typeof overrides.max_users === "number" && Number.isInteger(overrides.max_users) && overrides.max_users > 0) {
+    } else if (
+      typeof overrides.max_users === "number" &&
+      Number.isInteger(overrides.max_users) &&
+      overrides.max_users > 0
+    ) {
       maxUsers = overrides.max_users;
     }
   }
@@ -90,7 +97,11 @@ function mergePlanOverrides(
   if ("max_channels" in overrides) {
     if (overrides.max_channels === null) {
       maxChannels = null;
-    } else if (typeof overrides.max_channels === "number" && Number.isInteger(overrides.max_channels) && overrides.max_channels > 0) {
+    } else if (
+      typeof overrides.max_channels === "number" &&
+      Number.isInteger(overrides.max_channels) &&
+      overrides.max_channels > 0
+    ) {
       maxChannels = overrides.max_channels;
     }
   }
@@ -100,14 +111,21 @@ function mergePlanOverrides(
   if ("allowed_channels" in overrides) {
     if (overrides.allowed_channels === null) {
       allowedChannels = null;
-    } else if (Array.isArray(overrides.allowed_channels) && overrides.allowed_channels.every((c) => typeof c === "string")) {
+    } else if (
+      Array.isArray(overrides.allowed_channels) &&
+      overrides.allowed_channels.every((c) => typeof c === "string")
+    ) {
       allowedChannels = overrides.allowed_channels;
     }
   }
 
   // Normalização segura de features: apenas booleanos são aceitos nos overrides
   const sanitizedFeatures: PlanFeatureMatrix = { ...base.features };
-  if (typeof overrides.features === "object" && overrides.features !== null && !Array.isArray(overrides.features)) {
+  if (
+    typeof overrides.features === "object" &&
+    overrides.features !== null &&
+    !Array.isArray(overrides.features)
+  ) {
     const fOverrides = overrides.features as Record<string, unknown>;
     for (const key of ["campaigns", "ai_agent", "voice_calls"] as const) {
       if (typeof fOverrides[key] === "boolean") {
@@ -142,6 +160,7 @@ export async function resolveTenantPlanLimitsFromCatalog(
   organizationId?: string,
 ): Promise<PlanLimits | null> {
   let slug = tenantPlanFromSettings(settings);
+  let acceptedVersion: number | undefined;
   let subscriptionAllowsUsage: boolean | undefined;
   let subscriptionStatus: TenantSubscriptionStatus | undefined;
 
@@ -164,7 +183,7 @@ export async function resolveTenantPlanLimitsFromCatalog(
         select?: (columns: string) => SelectedSubscriptionQuery;
       };
       const selected = relation.select?.(
-        "plan_slug, status, current_period_starts_at, current_period_ends_at, trial_ends_at",
+        "plan_slug, plan_version, status, current_period_starts_at, current_period_ends_at, trial_ends_at",
       );
       const filtered = selected?.eq?.("organization_id", organizationId);
       const ordered = filtered?.order?.("created_at", { ascending: false });
@@ -178,18 +197,29 @@ export async function resolveTenantPlanLimitsFromCatalog(
         if (data && typeof data === "object") {
           const row = data as {
             plan_slug?: unknown;
+            plan_version?: unknown;
             status?: unknown;
             current_period_starts_at?: unknown;
             current_period_ends_at?: unknown;
             trial_ends_at?: unknown;
           };
           if (
-            (row.plan_slug !== "standard" && row.plan_slug !== "pro" && row.plan_slug !== "enterprise") ||
-            !["trialing", "active", "past_due", "canceled", "suspended", "expired"].includes(String(row.status))
+            (row.plan_slug !== "standard" &&
+              row.plan_slug !== "pro" &&
+              row.plan_slug !== "enterprise") ||
+            !["trialing", "active", "past_due", "canceled", "suspended", "expired"].includes(
+              String(row.status),
+            )
           ) {
             return null;
           }
           slug = row.plan_slug;
+          acceptedVersion =
+            typeof row.plan_version === "number" &&
+            Number.isInteger(row.plan_version) &&
+            row.plan_version > 0
+              ? row.plan_version
+              : undefined;
           subscriptionStatus = row.status as TenantSubscriptionStatus;
           subscriptionAllowsUsage = subscriptionAllowsPlanUse(row, new Date());
         }
@@ -199,41 +229,100 @@ export async function resolveTenantPlanLimitsFromCatalog(
     }
   }
 
-  const query = admin.from("platform_plan_catalog");
-  if (typeof query?.select !== "function") {
-    return resolveTenantPlanLimits(settings);
-  }
-  const selected = query.select("slug, active, max_users, max_channels, allowed_channels, features");
-  const filtered = selected.eq("slug", slug);
-  if (typeof filtered?.maybeSingle !== "function") {
-    return resolveTenantPlanLimits(settings);
-  }
-
-  const { data, error } = await filtered.maybeSingle();
-  if (error || !data || typeof data !== "object") return null;
-  const row = data as {
+  type CatalogRow = {
     slug?: unknown;
+    version?: unknown;
     active?: unknown;
     max_users?: unknown;
     max_channels?: unknown;
     allowed_channels?: unknown;
     features?: unknown;
   };
+  let data: unknown = null;
+  let error: unknown = null;
+
+  if (acceptedVersion !== undefined) {
+    type SnapshotResult = { data: unknown; error: unknown };
+    type SnapshotLookup = { maybeSingle?: () => Promise<SnapshotResult> };
+    type SnapshotVersionFilter = { eq?: (column: string, value: number) => SnapshotLookup };
+    type SnapshotSlugFilter = { eq?: (column: string, value: string) => SnapshotVersionFilter };
+    try {
+      const snapshots = admin.from("platform_plan_catalog_versions" as never) as unknown as {
+        select?: (columns: string) => SnapshotSlugFilter;
+      };
+      const selected = snapshots.select?.(
+        "slug, version, active, max_users, max_channels, allowed_channels, features",
+      );
+      const bySlug = selected?.eq?.("slug", slug);
+      const lookup = bySlug?.eq?.("version", acceptedVersion);
+      if (typeof lookup?.maybeSingle === "function") {
+        const snapshot = await lookup.maybeSingle();
+        if (snapshot.error || !snapshot.data || typeof snapshot.data !== "object") return null;
+        data = snapshot.data;
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  // Fallback for installations without a subscription revision and narrow test
+  // doubles that do not implement the history relation.
+  if (data === null) {
+    const query = admin.from("platform_plan_catalog");
+    if (typeof query?.select !== "function") {
+      return resolveTenantPlanLimits(settings);
+    }
+    const selected = query.select(
+      "slug, version, active, max_users, max_channels, allowed_channels, features",
+    );
+    const filtered = selected.eq("slug", slug);
+    if (typeof filtered?.maybeSingle !== "function") {
+      return resolveTenantPlanLimits(settings);
+    }
+    const current = await filtered.maybeSingle();
+    data = current.data;
+    error = current.error;
+  }
+
+  if (error || !data || typeof data !== "object") return null;
+  const row = data as CatalogRow;
   if (
     row.slug !== slug ||
     row.active !== true ||
-    !(row.max_users === null || (typeof row.max_users === "number" && Number.isInteger(row.max_users) && row.max_users > 0)) ||
-    !(row.max_channels === null || (typeof row.max_channels === "number" && Number.isInteger(row.max_channels) && row.max_channels > 0)) ||
-    !(row.allowed_channels === null || (Array.isArray(row.allowed_channels) && row.allowed_channels.every((item) => typeof item === "string"))) ||
-    typeof row.features !== "object" || row.features === null || Array.isArray(row.features)
+    !(
+      row.max_users === null ||
+      (typeof row.max_users === "number" && Number.isInteger(row.max_users) && row.max_users > 0)
+    ) ||
+    !(
+      row.max_channels === null ||
+      (typeof row.max_channels === "number" &&
+        Number.isInteger(row.max_channels) &&
+        row.max_channels > 0)
+    ) ||
+    !(
+      row.allowed_channels === null ||
+      (Array.isArray(row.allowed_channels) &&
+        row.allowed_channels.every((item) => typeof item === "string"))
+    ) ||
+    typeof row.features !== "object" ||
+    row.features === null ||
+    Array.isArray(row.features)
   ) {
     return null;
   }
   const featureValues = row.features as Record<string, unknown>;
-  if (!("campaigns" in featureValues && "ai_agent" in featureValues && "voice_calls" in featureValues)) {
+  if (!(
+    "campaigns" in featureValues &&
+    "ai_agent" in featureValues &&
+    "voice_calls" in featureValues
+  )) {
     return null;
   }
-  if (![featureValues.campaigns, featureValues.ai_agent, featureValues.voice_calls].every((value) => typeof value === "boolean")) {
+  if (
+    ![featureValues.campaigns, featureValues.ai_agent, featureValues.voice_calls].every(
+      (value) => typeof value === "boolean",
+    )
+  ) {
     return null;
   }
   const campaigns = featureValues.campaigns as boolean;
@@ -253,7 +342,9 @@ export async function resolveTenantPlanLimitsFromCatalog(
   };
   return {
     ...mergePlanOverrides(settings, catalogPlan),
-    ...(subscriptionAllowsUsage === undefined ? {} : { subscription_allows_usage: subscriptionAllowsUsage }),
+    ...(subscriptionAllowsUsage === undefined
+      ? {}
+      : { subscription_allows_usage: subscriptionAllowsUsage }),
     ...(subscriptionStatus === undefined ? {} : { subscription_status: subscriptionStatus }),
   };
 }
@@ -272,7 +363,12 @@ function subscriptionAllowsPlanUse(
 
   const startsAt = Date.parse(String(subscription.current_period_starts_at ?? ""));
   const periodEndsAt = Date.parse(String(subscription.current_period_ends_at ?? ""));
-  if (!Number.isFinite(startsAt) || !Number.isFinite(periodEndsAt) || startsAt > now.getTime() || periodEndsAt <= now.getTime()) {
+  if (
+    !Number.isFinite(startsAt) ||
+    !Number.isFinite(periodEndsAt) ||
+    startsAt > now.getTime() ||
+    periodEndsAt <= now.getTime()
+  ) {
     return false;
   }
   if (status === "trialing") {
@@ -308,12 +404,22 @@ export async function checkUserQuota(
       return { allowed: false, reason: "Falha ao carregar configurações do plano da organização." };
     }
 
-    const limits = await resolveTenantPlanLimitsFromCatalog(admin, org.settings as Record<string, unknown>, orgId);
+    const limits = await resolveTenantPlanLimitsFromCatalog(
+      admin,
+      org.settings as Record<string, unknown>,
+      orgId,
+    );
     if (!limits) {
-      return { allowed: false, reason: "Não foi possível validar o catálogo de planos da instalação." };
+      return {
+        allowed: false,
+        reason: "Não foi possível validar o catálogo de planos da instalação.",
+      };
     }
     if (limits.subscription_allows_usage === false) {
-      return { allowed: false, reason: "A assinatura desta empresa não está ativa para novos usuários." };
+      return {
+        allowed: false,
+        reason: "A assinatura desta empresa não está ativa para novos usuários.",
+      };
     }
     if (limits.max_users === null) {
       return { allowed: true, max: null };
@@ -372,11 +478,12 @@ export async function checkChannelQuota(
   let org: { settings?: Record<string, unknown> } | null = null;
   try {
     const orgQuery = admin.from("organizations").select("settings").eq("id", orgId);
-    const { data, error: orgErr } = typeof orgQuery?.single === "function"
-      ? await orgQuery.single()
-      : typeof orgQuery?.maybeSingle === "function"
-      ? await orgQuery.maybeSingle()
-      : { data: null, error: null };
+    const { data, error: orgErr } =
+      typeof orgQuery?.single === "function"
+        ? await orgQuery.single()
+        : typeof orgQuery?.maybeSingle === "function"
+          ? await orgQuery.maybeSingle()
+          : { data: null, error: null };
 
     if (orgErr) {
       return { allowed: false, reason: "Falha ao carregar configurações do plano da organização." };
@@ -394,18 +501,23 @@ export async function checkChannelQuota(
   const settings = org ? (org.settings as Record<string, unknown>) : {};
   const limits = await resolveTenantPlanLimitsFromCatalog(admin, settings, orgId);
   if (!limits) {
-    return { allowed: false, reason: "Não foi possível validar o catálogo de planos da instalação." };
+    return {
+      allowed: false,
+      reason: "Não foi possível validar o catálogo de planos da instalação.",
+    };
   }
   if (limits.subscription_allows_usage === false) {
-    return { allowed: false, reason: "A assinatura desta empresa não está ativa para novos canais." };
+    return {
+      allowed: false,
+      reason: "A assinatura desta empresa não está ativa para novos canais.",
+    };
   }
 
   // 1. Verifica se o canal está permitido no plano
   if (limits.allowed_channels !== null) {
     const brand = channelBrand({ provider });
     const allowed =
-      limits.allowed_channels.includes(provider) ||
-      limits.allowed_channels.includes(brand);
+      limits.allowed_channels.includes(provider) || limits.allowed_channels.includes(brand);
 
     if (!allowed) {
       return {
@@ -468,12 +580,22 @@ export async function checkFeatureQuota(
       return { allowed: false, reason: "Falha ao carregar configurações do plano da organização." };
     }
 
-    const limits = await resolveTenantPlanLimitsFromCatalog(admin, org.settings as Record<string, unknown>, orgId);
+    const limits = await resolveTenantPlanLimitsFromCatalog(
+      admin,
+      org.settings as Record<string, unknown>,
+      orgId,
+    );
     if (!limits) {
-      return { allowed: false, reason: "Não foi possível validar o catálogo de planos da instalação." };
+      return {
+        allowed: false,
+        reason: "Não foi possível validar o catálogo de planos da instalação.",
+      };
     }
     if (limits.subscription_allows_usage === false) {
-      return { allowed: false, reason: "A assinatura desta empresa não está ativa para usar módulos do plano." };
+      return {
+        allowed: false,
+        reason: "A assinatura desta empresa não está ativa para usar módulos do plano.",
+      };
     }
     const isEnabled = limits.features[feature] ?? true;
 
