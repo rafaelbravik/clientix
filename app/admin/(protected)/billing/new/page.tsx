@@ -19,9 +19,19 @@ interface License {
   customer_name: string;
   serial: string;
   plan: string;
+  license_type: string;
+  max_tenants: number | null;
+  white_label: boolean;
   status: string;
   valid_from: string;
   expires_at: string;
+}
+interface ResellerPlan {
+  plan: string;
+  display_name: string;
+  annual_price_cents: number | string | null;
+  max_tenants_limit: number | null;
+  white_label: boolean;
 }
 interface ApiList<T> {
   data?: T[];
@@ -38,6 +48,7 @@ export default function NewBillingPage() {
   const router = useRouter();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [licenses, setLicenses] = useState<License[]>([]);
+  const [resellerPlans, setResellerPlans] = useState<ResellerPlan[]>([]);
   const [customerId, setCustomerId] = useState("");
   const [licenseId, setLicenseId] = useState("");
   const [cycle, setCycle] = useState("ANNUAL");
@@ -62,17 +73,20 @@ export default function NewBillingPage() {
       fetch("/api/v1/admin/licenses?limit=100&sort=expires_at&direction=asc", {
         cache: "no-store",
       }),
+      fetch("/api/v1/admin/licensing/plans", { cache: "no-store" }),
     ])
-      .then(async ([customerResponse, licenseResponse]) => {
-        if (!customerResponse.ok || !licenseResponse.ok)
+      .then(async ([customerResponse, licenseResponse, planResponse]) => {
+        if (!customerResponse.ok || !licenseResponse.ok || !planResponse.ok)
           throw new Error(t("Não foi possível carregar clientes e licenças."));
-        const [customerJson, licenseJson] = (await Promise.all([
+        const [customerJson, licenseJson, planJson] = (await Promise.all([
           customerResponse.json(),
           licenseResponse.json(),
-        ])) as [ApiList<Customer>, ApiList<License>];
+          planResponse.json(),
+        ])) as [ApiList<Customer>, ApiList<License>, ApiList<ResellerPlan>];
         if (!active) return;
         setCustomers(customerJson.data ?? []);
         setLicenses(licenseJson.data ?? []);
+        setResellerPlans(planJson.data ?? []);
       })
       .catch((caught) =>
         setError(caught instanceof Error ? caught.message : t("Falha ao carregar dados.")),
@@ -97,16 +111,26 @@ export default function NewBillingPage() {
     [licenses, customerId],
   );
   const selectedLicense = licenses.find((license) => license.id === licenseId);
+  const selectedResellerPlan =
+    selectedLicense?.license_type === "partner"
+      ? resellerPlans.find((plan) => plan.plan === selectedLicense.plan)
+      : undefined;
 
   async function createBilling() {
     setError("");
-    const amountCents = Math.round(Number(amount.replace(",", ".")) * 100);
+    const trimmedAmount = amount.trim();
+    const normalizedAmount = trimmedAmount.includes(",")
+      ? trimmedAmount.replace(/\./g, "").replace(",", ".")
+      : trimmedAmount;
+    const amountCents = Math.round(Number(normalizedAmount) * 100);
     if (
       !customerId ||
       !licenseId ||
+      !/^\d+(?:\.\d{1,2})?$/.test(normalizedAmount) ||
       !Number.isSafeInteger(amountCents) ||
       amountCents < 0 ||
-      !dueAt
+      !dueAt ||
+      (selectedLicense?.license_type === "partner" && cycle !== "ANNUAL")
     ) {
       setError(t("Selecione cliente e licença, informe um valor válido e uma data de vencimento."));
       return;
@@ -202,6 +226,8 @@ export default function NewBillingPage() {
                 onChange={(event) => {
                   setCustomerId(event.target.value);
                   setLicenseId("");
+                  setCycle("ANNUAL");
+                  setAmount("");
                 }}
                 className="h-11 w-full rounded-md border bg-background px-3 font-normal"
               >
@@ -217,7 +243,22 @@ export default function NewBillingPage() {
               {t("Licença")}
               <select
                 value={licenseId}
-                onChange={(event) => setLicenseId(event.target.value)}
+                onChange={(event) => {
+                  const nextLicenseId = event.target.value;
+                  const nextLicense = licenses.find((license) => license.id === nextLicenseId);
+                  setLicenseId(nextLicenseId);
+                  setCycle("ANNUAL");
+                  if (nextLicense?.license_type !== "partner") {
+                    setAmount("");
+                    return;
+                  }
+                  const plan = resellerPlans.find((item) => item.plan === nextLicense.plan);
+                  setAmount(
+                    plan?.annual_price_cents === null || plan?.annual_price_cents === undefined
+                      ? ""
+                      : (Number(plan.annual_price_cents) / 100).toFixed(2).replace(".", ","),
+                  );
+                }}
                 disabled={!customerId}
                 className="h-11 w-full rounded-md border bg-background px-3 font-normal"
               >
@@ -232,10 +273,19 @@ export default function NewBillingPage() {
             {selectedLicense && (
               <div className="rounded-md bg-muted/40 p-3 text-sm sm:col-span-2">
                 <span className="font-medium">Plano licenciado: </span>
-                {selectedLicense.plan}
+                {selectedResellerPlan?.display_name ?? selectedLicense.plan}
                 <span className="mx-2 text-muted-foreground">·</span>
                 <span className="font-medium">Validade atual: </span>
                 {new Date(selectedLicense.expires_at).toLocaleDateString(locale)}
+                {selectedLicense.license_type === "partner" && (
+                  <p className="mt-2 text-muted-foreground">
+                    Renovação anual da instalação · capacidade de{" "}
+                    {selectedLicense.max_tenants === null
+                      ? "empresas ilimitadas"
+                      : selectedLicense.max_tenants + " empresas"}
+                    . VPS, hospedagem e serviços externos são pagos pelo revendedor.
+                  </p>
+                )}
               </div>
             )}
             <label className="space-y-1.5 text-sm font-medium">
@@ -243,25 +293,44 @@ export default function NewBillingPage() {
               <select
                 value={cycle}
                 onChange={(event) => setCycle(event.target.value)}
+                disabled={selectedLicense?.license_type === "partner"}
                 className="h-11 w-full rounded-md border bg-background px-3 font-normal"
               >
-                <option value="MONTHLY">Mensal</option>
-                <option value="QUARTERLY">Trimestral</option>
-                <option value="SEMIANNUAL">Semestral</option>
-                <option value="ANNUAL">Anual</option>
+                {selectedLicense?.license_type === "partner" ? (
+                  <option value="ANNUAL">Anual</option>
+                ) : (
+                  <>
+                    <option value="MONTHLY">Mensal</option>
+                    <option value="QUARTERLY">Trimestral</option>
+                    <option value="SEMIANNUAL">Semestral</option>
+                    <option value="ANNUAL">Anual</option>
+                  </>
+                )}
               </select>
             </label>
             <label className="space-y-1.5 text-sm font-medium">
               Valor por ciclo
               <input
-                type="number"
-                min="0"
-                step="0.01"
+                type="text"
+                inputMode="decimal"
+                required
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
-                placeholder="0,00"
+                placeholder={
+                  selectedLicense?.license_type === "partner" &&
+                  selectedResellerPlan?.annual_price_cents === null
+                    ? "Preço anual a definir"
+                    : "0,00"
+                }
                 className="h-11 w-full rounded-md border bg-background px-3 font-normal"
               />
+              {selectedLicense?.license_type === "partner" && (
+                <span className="text-xs font-normal text-muted-foreground">
+                  {selectedResellerPlan?.annual_price_cents === null
+                    ? "O preço White Label não foi definido; informe o valor acordado manualmente."
+                    : "Valor de referência anual, editável para condições comerciais específicas."}
+                </span>
+              )}
             </label>
             <label className="space-y-1.5 text-sm font-medium">
               Moeda

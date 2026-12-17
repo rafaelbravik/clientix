@@ -98,7 +98,7 @@ describe("L8.1E Control Plane Migration Runner & Schema Certification", () => {
   it("applies migration on first run and is idempotent on second run (0 pending)", async () => {
     const db = new MockDatabaseClient();
 
-    // First run applies all versioned schema, lifecycle, clone, billing and artifact migrations.
+    // First run applies the versioned Vendor Control Plane schema and reseller catalog.
     const res1 = await runControlPlaneMigrations(db, realMigrationsDir);
     const expectedVersions = [
       "0001_initial_control_plane",
@@ -107,6 +107,7 @@ describe("L8.1E Control Plane Migration Runner & Schema Certification", () => {
       "0004_vendor_commercial_admin",
       "0005_billing_automation",
       "0006_signed_license_artifact_versions",
+      "0007_reseller_plan_catalog",
     ];
     expect(res1.appliedCount).toBe(expectedVersions.length);
     expect(res1.totalMigrations).toBe(expectedVersions.length);

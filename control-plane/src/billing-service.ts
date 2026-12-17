@@ -339,6 +339,16 @@ export class BillingService {
   }): Promise<BillingSubscription> {
     if (input.provider !== "MANUAL")
       throw new Error("Only MANUAL billing is enabled in this release.");
+    const license = await this.db.query<{ license_type: string }>(
+      `select license_type
+         from control_plane.licensing_licenses
+        where id = $1 and customer_id = $2;`,
+      [input.license_id, input.customer_id],
+    );
+    if (!license.rows[0]) throw new Error("License does not belong to the selected customer.");
+    if (license.rows[0].license_type === "partner" && input.billing_cycle !== "ANNUAL") {
+      throw new Error("Reseller installation licenses must use annual billing.");
+    }
     const fingerprint = requestFingerprint([
       input.customer_id,
       input.license_id,
