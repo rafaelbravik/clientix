@@ -114,38 +114,68 @@ const MUTATING_METHODS = new Set<HttpMethod>(["POST", "PATCH", "PUT", "DELETE"])
 // por origem (o próprio CRM), então não precisa de prefixo para não colidir.
 const MARCA_DE_RECARGA = "org-ausente:recarga";
 
-function leuMarca(): boolean {
-  if (typeof window === "undefined") return false;
+type MarcaDeRecarga = { pagina: string; rota: string | null };
+
+function paginaAtual(): string {
+  return typeof window === "undefined" ? "" : (window.location.pathname ?? "");
+}
+
+function lerMarca(): MarcaDeRecarga | null | undefined {
+  if (typeof window === "undefined") return undefined;
   try {
-    return window.sessionStorage.getItem(MARCA_DE_RECARGA) !== null;
+    const valor = window.sessionStorage.getItem(MARCA_DE_RECARGA);
+    if (valor === null) return null;
+    try {
+      const marca: unknown = JSON.parse(valor);
+      if (
+        typeof marca === "object" &&
+        marca !== null &&
+        "pagina" in marca &&
+        typeof marca.pagina === "string" &&
+        "rota" in marca &&
+        (typeof marca.rota === "string" || marca.rota === null)
+      )
+        return { pagina: marca.pagina, rota: marca.rota };
+    } catch {
+      /* Marca antiga ou inválida. */
+    }
+    // A marca antiga não identifica a rota. Preserve a proteção até a próxima recusa.
+    return { pagina: paginaAtual(), rota: null };
   } catch {
-    // Navegação privada ou armazenamento bloqueado. Sem a marca não há trava
-    // contra o laço, então o mais seguro é NÃO recarregar: um erro na tela é
-    // ruim, um navegador piscando sem parar é pior.
-    return true;
+    // Sem armazenamento persistente, uma recarga poderia se repetir para sempre.
+    return undefined;
   }
 }
 
-/** Lido uma vez, no nascimento do módulo — que é uma vez por carregamento. */
-let jaTentouRecarregar = leuMarca();
-
-function limparMarcaDeRecarga(): void {
-  if (!jaTentouRecarregar || typeof window === "undefined") return;
-  jaTentouRecarregar = false;
+function limparMarcaDeRecarga(rota: string): void {
+  const marca = lerMarca();
+  if (!marca || marca.pagina !== paginaAtual() || marca.rota !== rota.split("?")[0]) return;
   try {
     window.sessionStorage.removeItem(MARCA_DE_RECARGA);
   } catch {
-    /* sem armazenamento, a marca já não existia */
+    /* Armazenamento indisponível. */
   }
 }
 
-function pedirDecisaoAoServidor(): void {
-  if (typeof window === "undefined" || jaTentouRecarregar) return;
-  jaTentouRecarregar = true;
+function pedirDecisaoAoServidor(rota: string): void {
+  const marca = lerMarca();
+  if (marca === undefined) return;
+  const pagina = paginaAtual();
+  const caminho = rota.split("?")[0] ?? rota;
+  if (marca && marca.pagina === pagina) {
+    if (marca.rota === null) {
+      try {
+        window.sessionStorage.setItem(MARCA_DE_RECARGA, JSON.stringify({ pagina, rota: caminho }));
+      } catch {
+        /* Sem armazenamento persistente. */
+      }
+    }
+    return;
+  }
   try {
-    window.sessionStorage.setItem(MARCA_DE_RECARGA, "1");
+    window.sessionStorage.setItem(MARCA_DE_RECARGA, JSON.stringify({ pagina, rota: caminho }));
   } catch {
-    return; // sem trava, não arrisca o laço
+    return;
   }
   window.location.reload();
 }
@@ -298,9 +328,8 @@ async function request<T>(
       const responseRequestId = res.headers.get("X-Request-Id") ?? requestId;
 
       if (res.ok) {
-        // A instalação voltou a responder: uma revogação futura nesta mesma aba
-        // precisa poder recarregar de novo.
-        limparMarcaDeRecarga();
+        // Só a rota que recusou o acesso pode confirmar sua recuperação.
+        limparMarcaDeRecarga(path);
         const parsed = (await readBodySafe(res)) as T;
         if (opts.schema) {
           return opts.schema.parse(parsed) as T;
@@ -324,7 +353,7 @@ async function request<T>(
         // o recarregamento não é instantâneo, e quem chamou precisa terminar
         // com erro em vez de ficar pendurado esperando uma resposta que não vem.
         if (res.status === 403 && e.code === "no_active_org") {
-          pedirDecisaoAoServidor();
+          pedirDecisaoAoServidor(path);
         }
         if (res.status === 403 && e.code === "org_suspended") {
           irParaOHubDaSuspensao();

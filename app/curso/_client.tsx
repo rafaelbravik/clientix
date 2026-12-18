@@ -1068,6 +1068,39 @@ function PassoDaAula({
   );
 }
 
+/** As capturas de cobrança vieram do curso de referência e descrevem outro fluxo. */
+function AvisoDeCobrancaDoCurso({ modulo }: { modulo: string | null }) {
+  const t = useT();
+  if (modulo !== "/app/settings/billing" && modulo !== "/admin/cobranca") return null;
+  const empresa = modulo === "/app/settings/billing";
+  return (
+    <aside
+      role="note"
+      className="mt-4 max-w-3xl rounded-lg border border-[#5a482d] bg-[#302719] px-4 py-3 text-xs leading-5 text-[#e5d2ae]"
+    >
+      <p>
+        {empresa
+          ? t(
+              "As imagens abaixo são do material de referência. Nesta versão, a assinatura Cloud é administrada pelo proprietário em /owner. A empresa ainda não troca de plano, cartão ou cancela pelo portal.",
+            )
+          : t(
+              "As imagens abaixo são do material de referência. A cobrança de licenças pertence ao Vendor e fica em /admin/billing. Os pagamentos são registrados manualmente. A assinatura Cloud por empresa é administrada em /owner.",
+            )}
+      </p>
+      <p className="mt-2 flex flex-wrap gap-3">
+        <Link className="underline" href="/owner">
+          {t("Abrir painel do proprietário")}
+        </Link>
+        {!empresa && (
+          <Link className="underline" href="/admin/billing">
+            {t("Abrir cobrança do Vendor")}
+          </Link>
+        )}
+      </p>
+    </aside>
+  );
+}
+
 export function CursoClient() {
   const marca = useMarcaDaInstalacao();
   const t = useT();
@@ -1087,6 +1120,7 @@ export function CursoClient() {
   const aula = TODAS_AS_AULAS.find((item) => item.id === aulaId) ?? null;
   const moduloAtivo = moduloDaAula(aulaId);
   const moduloAtual = moduloAtivo ?? moduloAberto;
+  const materialDeCobranca = moduloAtual === "/app/settings/billing" || moduloAtual === "/admin/cobranca";
   const aulasDoModulo = moduloAtivo ? (AULAS_POR_MODULO[moduloAtivo] ?? AULAS) : AULAS;
   const moduloDaPagina = MODULOS_CURSO.find((item) => item.href === moduloAtual) ?? null;
   const aulasDaPagina = moduloDaPagina ? (AULAS_POR_MODULO[moduloDaPagina.href] ?? []) : [];
@@ -1443,6 +1477,7 @@ export function CursoClient() {
                 <p className="mt-3 max-w-3xl text-sm leading-6 text-[#b9b5a8] sm:text-base sm:leading-7">
                   {t(aula.resumo)}
                 </p>
+                <AvisoDeCobrancaDoCurso modulo={moduloAtivo} />
                 {moduloAtivo === "/app/tasks/planos" ? (
                   <p
                     role="note"
@@ -1465,7 +1500,7 @@ export function CursoClient() {
                   >
                     {t("Ler")}
                   </button>
-                  <button
+                  {!materialDeCobranca && <button
                     type="button"
                     aria-pressed={modo === "simular"}
                     onClick={() => {
@@ -1479,7 +1514,7 @@ export function CursoClient() {
                     ].join(" ")}
                   >
                     {t("Simular")}
-                  </button>
+                  </button>}
                 </div>
               </div>
 
@@ -1587,17 +1622,17 @@ export function CursoClient() {
 
               <section className="mx-auto mt-8 max-w-[990px] border-t border-[#343229] pt-6">
                 <h2 className="text-lg font-semibold text-[#eeeae1]">
-                  {t("Pronto para praticar?")}
+                  {t(materialDeCobranca ? "Continue a lição" : "Pronto para praticar?")}
                 </h2>
-                <p className="mt-2 text-sm text-[#aaa698]">
+                {!materialDeCobranca && <p className="mt-2 text-sm text-[#aaa698]">
                   {t(
                     aulaTemCapturas
                       ? "Refaça esta lição no simulador: clique nos lugares certos, como faria no sistema."
                       : "Refaça esta lição no simulador: localize cada ponto indicado e avance pelas etapas.",
                   )}
-                </p>
+                </p>}
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <button
+                  {!materialDeCobranca && <button
                     type="button"
                     onClick={() => {
                       setModo("simular");
@@ -1607,7 +1642,7 @@ export function CursoClient() {
                   >
                     <Play aria-hidden="true" className="size-3.5" />
                     {t("Treinar no simulador")}
-                  </button>
+                  </button>}
                   <button
                     type="button"
                     aria-pressed={concluidas.has(aula.id)}
@@ -1666,6 +1701,7 @@ export function CursoClient() {
               <p className="mt-3 max-w-3xl text-sm leading-6 text-[#b9b5a8] sm:text-base sm:leading-7">
                 {t(moduloDaPagina.resumo)}
               </p>
+              <AvisoDeCobrancaDoCurso modulo={moduloDaPagina.href} />
               {moduloDaPagina.href === "/app/tasks/planos" ? (
                 <p
                   role="note"
